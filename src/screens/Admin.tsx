@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { FlatList, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, Switch, Text, View } from 'react-native';
 import { api } from '../api';
+import { Icon } from '../icons';
 import { free, type Equipment, type Member, type Role, type Snapshot } from '../types';
-import { Btn, Chips, Empty, Err, Field, Sheet, Tag, c, fmt, num, s } from '../ui';
+import { Btn, Chips, Empty, Err, Field, Photo, Search, Sheet, Tag, c, fmt, num, s } from '../ui';
 
 type P = { token: string; snap: Snapshot; onDone: (msg: string) => void };
 const Toggle = ({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) => (
@@ -28,11 +29,13 @@ function Items({ token, snap, onDone }: P) {
     <>
       <View style={{ padding: 16, paddingBottom: 12, gap: 10 }}>
         <Btn title="Төхөөрөмж нэмэх" onPress={() => setEd({})} />
-        <TextInput accessibilityLabel="Төхөөрөмж хайх" placeholder="Нэр эсвэл кодоор хайх" placeholderTextColor="#75828E" value={q} onChangeText={setQ} style={s.input} />
+        <Search label="Нэр эсвэл кодоор хайх" value={q} onChange={setQ} />
       </View>
-      <FlatList data={list} keyExtractor={(e) => e.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 8 }} ListEmptyComponent={<Empty text="Ийм төхөөрөмж олдсонгүй." />}
+      <FlatList data={list} keyExtractor={(e) => e.id} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 16 }} ListEmptyComponent={<Empty text="Ийм төхөөрөмж олдсонгүй." />}
         renderItem={({ item: e }) => (
-          <Pressable accessibilityRole="button" onPress={() => setEd(e)} style={[s.card, { gap: 6, opacity: e.active ? 1 : 0.6 }]}>
+          <Pressable accessibilityRole="button" onPress={() => setEd(e)} style={({ pressed }) => [s.row, { paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderColor: c.line, opacity: e.active ? 1 : 0.6, backgroundColor: pressed ? c.soft : c.bg }]}>
+            <Photo code={e.code} name={e.name} size={60} />
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
             <Text style={s.name}>{e.name}</Text>
             <Text style={s.sub}>{e.code} · {e.grp}</Text>
             <Text style={s.sub}>Нийт {fmt(e.total)} {e.unit} · боломжит {fmt(free(e))}</Text>
@@ -41,6 +44,8 @@ function Items({ token, snap, onDone }: P) {
               {e.broken ? <Tag tone="bad" text={`Эвдэрсэн ${fmt(e.broken)}`} /> : null}
               {!e.active ? <Tag tone="bad" text="Хасагдсан" /> : null}
             </View>
+            </View>
+            <Icon name="next" size={20} color={c.sub} />
           </Pressable>
         )} />
       {ed ? <ItemForm key={ed.id ?? 'new'} e={ed} groups={[...new Set(snap.equipment.map((x) => x.grp))]} token={token} onClose={() => setEd(null)} onDone={onDone} /> : null}

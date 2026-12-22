@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { api, isDemo, store } from './src/api';
 import { Admin } from './src/screens/Admin';
@@ -8,9 +8,12 @@ import { Loans } from './src/screens/Loans';
 import { Login } from './src/screens/Login';
 import { Take } from './src/screens/Take';
 import type { Snapshot } from './src/types';
-import { Btn, Err, c, s } from './src/ui';
+import { Icon } from './src/icons';
+import { credits } from './src/photos';
+import { Avatar, Btn, Err, Sheet, c, s } from './src/ui';
 
 type Tab = 'take' | 'mine' | 'history' | 'admin';
+const titles: Record<Tab, string> = { take: 'Төхөөрөмж авах', mine: 'Надад байгаа', history: 'Түүх', admin: 'Админ' };
 
 function Main() {
   const [token, setToken] = useState<string | null | undefined>(undefined);
@@ -19,6 +22,7 @@ function Main() {
   const [version, setVersion] = useState(0);
   const [toast, setToast] = useState('');
   const [err, setErr] = useState('');
+  const [menu, setMenu] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => { if (isDemo) setToken(null); else store.get('token').then(setToken); }, []);
@@ -43,9 +47,9 @@ function Main() {
   if (snap.me.role === 'admin') tabs.push({ key: 'admin', label: 'Админ' });
   return (
     <View style={{ flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 52 }}>
-        <Text accessibilityRole="header" numberOfLines={1} style={[s.h2, { flex: 1 }]}>{snap.me.name}</Text>
-        <Pressable accessibilityRole="button" onPress={() => { api.logout(token).catch(() => {}); out(); }} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: c.main, fontWeight: '600', fontSize: 15 }}>Гарах</Text></Pressable>
+      <View style={{ backgroundColor: c.main, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 8, minHeight: 64, gap: 12 }}>
+        <Text accessibilityRole="header" numberOfLines={1} style={{ flex: 1, fontSize: 26, fontWeight: '800', color: c.onMain, letterSpacing: -0.3 }}>{titles[tab]}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${snap.me.name}, бүртгэл`} onPress={() => setMenu(true)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><Avatar name={snap.me.name} onMain /></Pressable>
       </View>
       {err ? <View style={{ paddingHorizontal: 16 }}><Err text={err} /></View> : null}
       <View style={{ flex: 1 }}>
@@ -57,15 +61,25 @@ function Main() {
       </View>
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: c.card, borderTopWidth: 1, borderColor: c.line }}>
         {tabs.map((t) => (
-          <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: tab === t.key }} onPress={() => go(t.key)} style={{ flexGrow: 1, paddingHorizontal: 6, minHeight: 56, alignItems: 'center', justifyContent: 'center', borderTopWidth: 3, borderColor: tab === t.key ? c.main : 'transparent' }}>
-            <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: '700', color: tab === t.key ? c.main : c.sub }}>{t.label}</Text>
+          <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: tab === t.key }} onPress={() => go(t.key)} style={{ flexGrow: 1, paddingHorizontal: 6, minHeight: 62, gap: 2, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={t.key} size={24} color={tab === t.key ? c.main : c.sub} />
+            <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: tab === t.key ? '700' : '500', color: tab === t.key ? c.main : c.sub }}>{t.label}</Text>
           </Pressable>
         ))}
       </View>
+      <Sheet open={menu} title={snap.me.name} onClose={() => setMenu(false)}>
+        <Text style={s.sub}>{snap.me.role === 'admin' ? 'Админ эрхтэй' : 'Ажилтан эрхтэй'}</Text>
+        <Btn kind="soft" title="Гарах" onPress={() => { setMenu(false); api.logout(token).catch(() => {}); out(); }} />
+        {credits.length ? <>
+          <Text style={[s.label, { marginTop: 8 }]}>Зургийн эх сурвалж</Text>
+          <Text style={{ fontSize: 13, color: c.sub }}>Зургуудыг Wikimedia Commons-оос авч, хэмжээг нь багасгаж тайрсан.</Text>
+          {credits.map((x) => <Text key={x.key} accessibilityRole="link" onPress={() => Linking.openURL(x.page)} style={{ fontSize: 13, lineHeight: 18, color: c.main }}>{x.title}. {x.by}, {x.lic}</Text>)}
+        </> : null}
+      </Sheet>
     </View>
   );
 }
 
 export default function App() {
-  return <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}><Main /><StatusBar style="dark" /></SafeAreaView></SafeAreaProvider>;
+  return <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: c.main }}><View style={{ flex: 1, backgroundColor: c.bg }}><Main /></View><StatusBar style="light" /></SafeAreaView></SafeAreaProvider>;
 }
