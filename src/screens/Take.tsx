@@ -107,7 +107,7 @@ function Info({ token, e, onClose, children }: { token: string; e: Equipment; on
   const cells: [string, number, string][] = [['Байгаа', free(e), c.ok], ['Гадуур', e.out, c.out], ['Эвдэрсэн', e.broken, c.bad], ['Нийт', e.total, c.ink]];
   return (
     <Sheet open title={e.name} onClose={onClose}>
-      <View style={{ gap: 6 }}><Photo code={e.code} name={e.name} size="100%" radius={14} />{src[byCode[e.code]] ? <Text style={{ fontSize: 13, color: c.sub }}>Зураг нь төрлийг харуулсан жишээ, яг манай төхөөрөмж биш.</Text> : null}</View>
+      <View style={{ gap: 6 }}><Photo code={e.code} name={e.name} size="100%" radius={14} />{src[byCode[e.code]] ? <Text style={{ fontSize: 13, color: c.sub }}>Зураг нь төрлийг харуулсан жишээ.</Text> : null}</View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {cells.map(([k, v, col]) => <View key={k} style={{ flex: 1 }}><Text style={{ fontSize: 22, fontWeight: '800', color: v ? col : c.edge }}>{fmt(v)}</Text><Text style={{ fontSize: 13, color: c.sub }}>{k}</Text></View>)}
       </View>

@@ -1,4 +1,5 @@
 // Төхөөрөмжийн код -> зургийн нэр. Зураг солих бол assets/photos дахь файлыг солиод credits-ийг засна.
+// led-panel, flight-case зургийг компани өөрөө өгсөн тул credits-д байхгүй.
 import type { ImageSourcePropType } from 'react-native';
 
 export type Credit = { key: string; title: string; by: string; lic: string; page: string };
@@ -48,8 +49,6 @@ export const src: Record<string, ImageSourcePropType> = {
   'laptop': require('../assets/photos/laptop.jpg'),
   'lectern': require('../assets/photos/lectern.jpg'),
   'led-bar': require('../assets/photos/led-bar.jpg'),
-  'led-curved': require('../assets/photos/led-curved.jpg'),
-  'led-module': require('../assets/photos/led-module.jpg'),
   'led-panel': require('../assets/photos/led-panel.jpg'),
   'light-console': require('../assets/photos/light-console.jpg'),
   'macbook': require('../assets/photos/macbook.jpg'),
@@ -112,10 +111,11 @@ export const byCode: Record<string, string> = {
   'LED-006': 'flight-case',
   'LED-007': 'trunk',
   'LED-008': 'trunk',
+  'LED-009': 'led-panel',
   'LED-010': 'flight-case',
-  'LED-011': 'led-curved',
+  'LED-011': 'led-panel',
   'LED-012': 'flight-case',
-  'LED-013': 'led-curved',
+  'LED-013': 'led-panel',
   'LED-014': 'flight-case',
   'LED-015': 'pa-speaker',
   'LED-016': 'amplifier',
@@ -258,7 +258,7 @@ export const byCode: Record<string, string> = {
   'LED-187': 'curtain',
   'LED-189': 'lectern',
   'LED-190': 'motor',
-  'LED-192': 'led-module',
+  'LED-192': 'led-panel',
   'LED-193': 'pcb',
   'LED-194': 'psu',
 };
@@ -312,7 +312,6 @@ export const credits: Credit[] = [
   {"key": "extinguisher", "title": "FireExtinguisherABC", "by": "Зохиогч тодорхойгүй", "lic": "CC BY-SA 3.0", "page": "https://commons.wikimedia.org/wiki/File:FireExtinguisherABC.jpg"},
   {"key": "fan", "title": "Astron electric fan", "by": "DiwangPingkian", "lic": "CC BY-SA 3.0", "page": "https://commons.wikimedia.org/wiki/File:Astron_electric_fan.jpg"},
   {"key": "fiber", "title": "Cordon FCPC D", "by": "photography taken by Christophe.Finot", "lic": "CC BY-SA 3.0", "page": "https://commons.wikimedia.org/wiki/File:Cordon_FCPC_D.JPG"},
-  {"key": "flight-case", "title": "Adlercases1", "by": "Břetislav Adler", "lic": "CC BY-SA 3.0", "page": "https://commons.wikimedia.org/wiki/File:Adlercases1.jpg"},
   {"key": "fresnel", "title": "Arri 5K Stage light", "by": "Éclusette", "lic": "CC BY-SA 3.0", "page": "https://commons.wikimedia.org/wiki/File:Arri_5K_Stage_light.JPG"},
   {"key": "gas-bottle", "title": "2008-07-24 Bundle of compressed gas bottles", "by": "Ildar Sagdejev (Specious)", "lic": "CC BY-SA 4.0", "page": "https://commons.wikimedia.org/wiki/File:2008-07-24_Bundle_of_compressed_gas_bottles.jpg"},
   {"key": "gas-heater", "title": "Stufa a gas DeLonghi 2", "by": "Air fans", "lic": "CC BY-SA 4.0", "page": "https://commons.wikimedia.org/wiki/File:Stufa_a_gas_DeLonghi_2.jpg"},
@@ -326,8 +325,6 @@ export const credits: Credit[] = [
   {"key": "laptop", "title": "HP Victus 15 gaming laptop side view", "by": "Laziz940", "lic": "CC0", "page": "https://commons.wikimedia.org/wiki/File:HP_Victus_15_gaming_laptop_side_view.jpg"},
   {"key": "lectern", "title": "Podium (28779179)", "by": "Igor", "lic": "CC BY 3.0", "page": "https://commons.wikimedia.org/wiki/File:Podium_(28779179).jpeg"},
   {"key": "led-bar", "title": "Stagebar1", "by": "Leaderofearth at English Wikipedia", "lic": "Public domain", "page": "https://commons.wikimedia.org/wiki/File:Stagebar1.JPG"},
-  {"key": "led-curved", "title": "SZLAMP LED Wall", "by": "CLI", "lic": "CC BY-SA 4.0", "page": "https://commons.wikimedia.org/wiki/File:SZLAMP_LED_Wall.jpg"},
-  {"key": "led-panel", "title": "BYOC Stage closed 20251114", "by": "Solomon203", "lic": "CC BY-SA 4.0", "page": "https://commons.wikimedia.org/wiki/File:BYOC_Stage_closed_20251114.jpg"},
   {"key": "light-console", "title": "DMX-Controller Stairville DMX Master I - JD", "by": "© JD (de.wikipedia.org)", "lic": "CC BY-SA 4.0", "page": "https://commons.wikimedia.org/wiki/File:DMX-Controller_Stairville_DMX_Master_I_-_JD.jpg"},
   {"key": "macbook", "title": "MacBook Pro 16 (M1 Pro, 2021) - Wikipedia", "by": "Premeditated", "lic": "CC BY-SA 4.0", "page": "https://commons.wikimedia.org/wiki/File:MacBook_Pro_16_(M1_Pro,_2021)_-_Wikipedia.jpg"},
   {"key": "magnifier", "title": "Magnifying glass", "by": "Tomomarusan", "lic": "CC BY 2.5", "page": "https://commons.wikimedia.org/wiki/File:Magnifying_glass.jpg"},

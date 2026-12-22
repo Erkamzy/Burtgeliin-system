@@ -72,7 +72,7 @@ function Main() {
         <Btn kind="soft" title="Гарах" onPress={() => { setMenu(false); api.logout(token).catch(() => {}); out(); }} />
         {credits.length ? <>
           <Text style={[s.label, { marginTop: 8 }]}>Зургийн эх сурвалж</Text>
-          <Text style={{ fontSize: 13, color: c.sub }}>Зургуудыг Wikimedia Commons-оос авч, хэмжээг нь багасгаж тайрсан.</Text>
+          <Text style={{ fontSize: 13, color: c.sub }}>Доорх зургуудыг Wikimedia Commons-оос авч, хэмжээг нь багасгаж тайрсан.</Text>
           {credits.map((x) => <Text key={x.key} accessibilityRole="link" onPress={() => Linking.openURL(x.page)} style={{ fontSize: 13, lineHeight: 18, color: c.main }}>{x.title}. {x.by}, {x.lic}</Text>)}
         </> : null}
       </Sheet>

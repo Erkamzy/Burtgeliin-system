@@ -52,7 +52,7 @@ export function Chips<T extends string>({ items, value, onChange, wrap }: { item
 export function Photo({ code, name, size, radius = 10, dim }: { code: string; name: string; size: number | '100%'; radius?: number; dim?: boolean }) {
   const img = src[byCode[code]];
   const box = { width: size, height: size === '100%' ? 220 : size, borderRadius: radius, backgroundColor: c.soft, overflow: 'hidden' as const, opacity: dim ? 0.45 : 1 };
-  if (img) return <Image source={img} style={box} resizeMode="cover" accessibilityIgnoresInvertColors alt="" />;
+  if (img) return <Image source={img} style={box} resizeMode={size === '100%' ? 'contain' : 'cover'} accessibilityIgnoresInvertColors alt="" />;
   return <View style={[box, { alignItems: 'center', justifyContent: 'center' }]}><Text style={{ fontSize: size === '100%' ? 56 : size * 0.4, fontWeight: '700', color: c.edge }}>{name.trim().charAt(0).toUpperCase()}</Text></View>;
 }
 
