@@ -1,4 +1,4 @@
-// DATABASE_URL нь шинэ туршилтын сан байна (0001_init.sql, seed.sql ажилласан, өөр өгөгдөлгүй).
+// DATABASE_URL нь шинэ туршилтын сан байна (supabase/migrations, seed.sql ажилласан, өөр өгөгдөлгүй).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
@@ -28,7 +28,7 @@ test.after(() => db.end());
 test('anon cannot touch tables or internal functions', async () => {
   const c = await db.connect();
   await c.query('set role anon');
-  for (const q of ['select * from members', 'select * from equipment', 'delete from loans', `select _me('x')`, `select _hash('x')`])
+  for (const q of ['select * from members', 'select * from equipment', 'delete from loans', `select _me('x')`, `select _hash('x')`, `select _needs_pin('user')`])
     await assert.rejects(c.query(q), /permission denied/);
   await c.query('reset role'); c.release();
 });
@@ -37,6 +37,20 @@ test('bad code, bad token, lockout', async () => {
   await assert.rejects(rpc('snapshot', { p_token: 'x' }), /SESSION/);
   for (let i = 0; i < 5; i++) assert.match((await rpc('login', { p_code: 'kod123', p_member: id['Сараа'], p_pin: '0000' })).error, /ПИН/);
   assert.match((await rpc('login', { p_code: 'kod123', p_member: id['Сараа'], p_pin: '3333' })).error, /15 минут/);
+});
+test('pin mode: all, admins, none', async () => {
+  const mode = (m) => db.query('update org set pin_mode = $1', [m]);
+  const go = async (n, p) => !!(await rpc('login', { p_code: 'kod123', p_member: id[n], p_pin: p })).token;
+  const flags = async () => Object.fromEntries((await rpc('list_names', { p_code: 'kod123' })).members.map((m) => [m.role, m.pin]));
+  assert.equal(await go('Бат', ''), false);
+  await mode('admins');
+  assert.deepEqual(await flags(), { admin: true, user: false });
+  assert.deepEqual([await go('Бат', ''), await go('Нярав', ''), await go('Нярав', '111111')], [true, false, true]);
+  await mode('none');
+  assert.equal(await go('Нярав', ''), true);
+  assert.match((await rpc('login', { p_code: 'buruu', p_member: id['Бат'], p_pin: '' })).error, /код буруу/);
+  await mode('all');
+  assert.equal(await go('Бат', ''), false);
 });
 test('take, partial return with broken, history', async () => {
   const e = await eq('LED-020'); // BSW400: 24, 7 эвдэрсэн

@@ -1,5 +1,6 @@
 export type Role = 'admin' | 'user';
-export type Member = { id: string; name: string; role: Role; active?: boolean };
+// pin: false бол энэ хүн ПИН-гүй нэвтэрнэ.
+export type Member = { id: string; name: string; role: Role; active?: boolean; pin?: boolean };
 export type Equipment = {
   id: string; code: string; name: string; grp: string; unit: string;
   total: number; broken: number; out: number; loanable: boolean; active: boolean; note: string;

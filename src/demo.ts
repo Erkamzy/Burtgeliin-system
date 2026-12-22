@@ -4,7 +4,7 @@ import data from './demo-data.json';
 import type { Equipment, Loan, Member } from './types';
 import { free } from './types';
 
-type M = Member & { pin: string };
+type M = Omit<Member, 'pin'> & { pin: string };
 let seq = 0;
 const uid = () => `d${++seq}`;
 const eqs: Equipment[] = (data as unknown as [string, string, string, string, number, number, boolean, string][]).map(
@@ -18,7 +18,7 @@ const loans: Loan[] = [];
 const fail = (m: string): never => { throw new Error(m); };
 const day = 864e5;
 
-function add(e: Equipment, m: Member, qty: number, event: string, taken: number, returned?: number) {
+function add(e: Equipment, m: { id: string; name: string }, qty: number, event: string, taken: number, returned?: number) {
   loans.push({ id: uid(), equipment_id: e.id, code: e.code, name: e.name, unit: e.unit, member_id: m.id, member: m.name, qty, event,
     taken_at: new Date(taken).toISOString(), returned_at: returned ? new Date(returned).toISOString() : null, broken_qty: 0, returned_by: returned ? m.name : null });
 }

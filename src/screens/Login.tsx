@@ -17,9 +17,9 @@ export function Login({ onDone }: { onDone: (token: string) => void }) {
     try { setOrg(await api.names(k)); setCode(k); await store.set('code', k); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   useEffect(() => { if (isDemo) { open('demo'); return; } store.get('code').then((k) => { if (k) { setCode(k); open(k); } }); }, []);
-  const enter = async () => {
+  const enter = async (m: Member) => {
     setBusy(true); setErr('');
-    try { onDone(await api.login(code, who!.id, pin)); } catch (e) { setErr((e as Error).message); setPin(''); setBusy(false); }
+    try { onDone(await api.login(code, m.id, pin)); } catch (e) { setErr((e as Error).message); setPin(''); setBusy(false); }
   };
 
   return (
@@ -38,7 +38,7 @@ export function Login({ onDone }: { onDone: (token: string) => void }) {
           <>
             <Text style={s.h2}>Нэрээ сонгоно уу</Text>
             {org.members.map((m) => (
-              <Pressable key={m.id} accessibilityRole="button" onPress={() => { setWho(m); setErr(''); }} style={({ pressed }) => [s.card, { minHeight: 54, flexDirection: 'row', alignItems: 'center' }, pressed && { backgroundColor: c.mainSoft }]}>
+              <Pressable key={m.id} accessibilityRole="button" disabled={busy} onPress={() => { if (m.pin === false) enter(m); else { setWho(m); setErr(''); } }} style={({ pressed }) => [s.card, { minHeight: 54, flexDirection: 'row', alignItems: 'center' }, pressed && { backgroundColor: c.mainSoft }]}>
                 <Text style={[s.name, { flex: 1 }]}>{m.name}</Text>
                 {m.role === 'admin' ? <Text style={s.sub}>Админ</Text> : null}
               </Pressable>
@@ -48,8 +48,8 @@ export function Login({ onDone }: { onDone: (token: string) => void }) {
         ) : (
           <>
             <Text style={s.h2}>{who.name}</Text>
-            <Field label="ПИН код" value={pin} onChangeText={(t) => setPin(t.replace(/\D/g, ''))} secureTextEntry keyboardType="number-pad" maxLength={8} autoFocus onSubmitEditing={() => pin.length >= 4 && enter()} />
-            <Btn title="Нэвтрэх" onPress={enter} busy={busy} disabled={pin.length < 4} />
+            <Field label="ПИН код" value={pin} onChangeText={(t) => setPin(t.replace(/\D/g, ''))} secureTextEntry keyboardType="number-pad" maxLength={8} autoFocus onSubmitEditing={() => pin.length >= 4 && enter(who)} />
+            <Btn title="Нэвтрэх" onPress={() => enter(who)} busy={busy} disabled={pin.length < 4} />
             <Btn kind="soft" title="Өөр нэр сонгох" onPress={() => { setWho(null); setPin(''); setErr(''); }} />
           </>
         )}
