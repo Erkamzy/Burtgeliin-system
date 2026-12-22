@@ -1,0 +1,14 @@
+[build]
+  command = "npm run build:web"
+  publish = "dist"
+
+# Энэ хоёр утга нууц биш, апп дотор хамт гардаг. Өгөгдлийг сангийн функцууд хамгаална.
+[build.environment]
+  NODE_VERSION = "22"
+  EXPO_PUBLIC_SUPABASE_URL = "https://lpbwtgtygndhadyqtotc.supabase.co"
+  EXPO_PUBLIC_SUPABASE_KEY = "sb_publishable_e_nTS44DU7D-Anbz180qHA_1hascXDo"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
