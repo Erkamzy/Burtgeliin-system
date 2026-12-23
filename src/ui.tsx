@@ -90,7 +90,8 @@ export function Stepper({ value, max, onChange, label }: { value: number; max: n
   );
 }
 
-export function Sheet({ open, title, onClose, children, footer }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
+// page солигдоход агуулгыг дээрээс нь эхлүүлж харуулна.
+export function Sheet({ open, title, onClose, children, footer, page }: { page?: number; open: boolean; title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
   const ins = useSafeAreaInsets();
   const wide = useWide();
   return (
@@ -102,7 +103,7 @@ export function Sheet({ open, title, onClose, children, footer }: { open: boolea
             <Text accessibilityRole="header" style={[s.h2, { flex: 1 }]}>{title}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Хаах" onPress={onClose} style={s.icon}><Icon name="close" color={c.ink} /></Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16, gap: 14 }}>{children}</ScrollView>
+          <ScrollView key={page} keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16, gap: 14 }}>{children}</ScrollView>
           {footer ? <View style={{ padding: 16, paddingBottom: 16 + ins.bottom, gap: 8, borderTopWidth: 1, borderColor: c.line }}>{footer}</View> : null}
         </View>
         {wide ? <Pressable accessibilityLabel="Хаах" style={{ flex: 1, minHeight: 40 }} onPress={onClose} /> : null}

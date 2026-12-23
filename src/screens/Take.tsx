@@ -6,6 +6,15 @@ import { byCode, byGroup, src } from '../photos';
 import { free, kinds, type Equipment, type Kind, type Loan, type Snapshot } from '../types';
 import { Btn, Chips, DatePick, Due, Empty, Err, Field, PersonPick, Photo, Search, Sheet, Stepper, c, fmt, fmtDate, fmtDay, s, useWide } from '../ui';
 
+// Дэлгэц сонгоход дараалан санал болгох бүлгүүд. Алхам нэмэх, хасах бол эндээс засна.
+const isScreen = (e: Equipment) => e.grp === 'Дэлгэц' && /дэлгэц|булан/i.test(e.name) && !/хайрцаг/i.test(e.name);
+const steps = [
+  { grp: 'Холболт угсралтын төхөөрөмж', ask: 'Ямар холболт, угсралтын төхөөрөмж авах вэ?' },
+  { grp: 'Удирдлагын төхөөрөмж', ask: 'Ямар удирдлагын төхөөрөмж авах вэ?' },
+  { grp: 'Дагалдах хэрэгсэл', ask: 'Ямар дагалдах хэрэгсэл авах вэ?' },
+  { grp: 'Кабель', ask: 'Ямар кабель авах вэ?' },
+];
+
 // Агуулахын үлдэгдэл. Нярав эндээс сонгож гаргана, бусад админ зөвхөн харна.
 export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; onDone: (msg: string) => void }) {
   const wide = useWide();
@@ -23,6 +32,8 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
   const [custody, setCustody] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(-1); // -1 = санал болгох цонх хаалттай
+  const [asked, setAsked] = useState(false);
 
   const all = useMemo(() => snap.equipment.filter((e) => e.active), [snap]);
   const ofKind = useMemo(() => all.filter((e) => e.kind === kind), [all, kind]);
@@ -33,6 +44,13 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
   const list = (t ? all : ofKind).filter((e) => (t ? `${e.name} ${e.code}`.toLowerCase().includes(t) : !grp || e.grp === grp)).sort((a, b) => Number(free(b) > 0) - Number(free(a) > 0));
   const picked = all.filter((e) => cart[e.id] > 0);
   const set = (id: string, n: number) => setCart((k) => ({ ...k, [id]: n }));
+  const plan = steps.map((x) => ({ ...x, items: all.filter((e) => e.grp === x.grp && e.loanable && free(e) >= 1) })).filter((x) => x.items.length);
+  const screens = picked.filter(isScreen);
+  const add = (e: Equipment) => {
+    set(e.id, 1);
+    // Нэг гаралтад нэг л удаа өөрөө нээгдэнэ. Дараа нь товчоор дахин нээж болно.
+    if (isScreen(e) && plan.length && !(asked && screens.length)) { setAsked(true); setInfo(null); setStep(0); }
+  };
   const missing = !picked.length ? 'Төхөөрөмжөө сонгоно уу' : !who ? 'Хариуцах хүнээ сонгоно уу' : !custody && !due ? 'Буцаах өдрөө сонгоно уу' : '';
 
   const go = async () => {
@@ -40,7 +58,7 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
     try {
       const n = await api.issue(token, picked.map((e) => ({ id: e.id, qty: cart[e.id] })), who, event.trim(), custody ? null : due, custody);
       const name = people.find((m) => m.id === who)?.name;
-      setCart({}); setOpen(false); setEvent(''); setWho(''); setDue(''); setCustody(false);
+      setCart({}); setOpen(false); setEvent(''); setWho(''); setDue(''); setCustody(false); setAsked(false);
       onDone(`${n} төрлийн төхөөрөмжийг ${name} хариуцлаа`);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
@@ -48,7 +66,7 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
     const f = Math.floor(free(e));
     if (!issuer || !e.loanable || f < 1) return null;
     return cart[e.id] > 0 ? <Stepper label={e.name} value={cart[e.id]} max={f} onChange={(n) => set(e.id, n)} /> : (
-      <Pressable accessibilityRole="button" accessibilityLabel={`${e.name} сонгох`} onPress={() => set(e.id, 1)} style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, backgroundColor: pressed ? c.line : c.mainSoft, alignItems: 'center', justifyContent: 'center' })}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${e.name} сонгох`} onPress={() => add(e)} style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 24, backgroundColor: pressed ? c.line : c.mainSoft, alignItems: 'center', justifyContent: 'center' })}>
         <Icon name="plus" color={c.main} />
       </Pressable>
     );
@@ -65,6 +83,7 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
           </View>
         ))}
       </View>
+      {screens.length && plan.length ? <Btn kind="soft" title="Дэлгэцийн дагалдах зүйлс сонгох" onPress={() => { setOpen(false); setStep(0); }} /> : null}
       <PersonPick key={who ? 'set' : 'none'} label="Хариуцах хүн" people={people} value={who} onChange={setWho} />
       <Field label="Ажил, арга хэмжээ" value={event} onChangeText={setEvent} maxLength={120} />
       {custody ? null : <DatePick label="Ажил дуусаж, буцаах өдөр" value={due} onChange={setDue} />}
@@ -95,7 +114,34 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
     </ScrollView>
   );
   const empty = <Empty text="Ийм төхөөрөмж олдсонгүй. Хайлтаа өөрчлөөд үзээрэй." />;
-  const sheet = info ? <Info token={token} e={info} onClose={() => setInfo(null)}>{pick(info)}</Info> : null;
+  const at = plan[step];
+  const chosen = at ? at.items.filter((e) => cart[e.id] > 0).length : 0;
+  const last = step === plan.length - 1;
+  const sheet = <>
+    {info ? <Info token={token} e={info} onClose={() => setInfo(null)}>{pick(info)}</Info> : null}
+    <Sheet open={!!at} page={step} title={at?.ask ?? ''} onClose={() => setStep(-1)} footer={
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {step > 0 ? <Btn kind="soft" title="Буцах" onPress={() => setStep(step - 1)} /> : null}
+        <View style={{ flex: 1 }}><Btn title={!chosen ? 'Юу ч авахгүй' : `${last ? 'Дуусгах' : 'Дараах'} (${chosen} сонгосон)`} onPress={() => setStep(last ? -1 : step + 1)} /></View>
+      </View>
+    }>
+      <Text style={s.sub}>{step + 1}-р алхам, нийт {plan.length}. Заавал сонгох шаардлагагүй.</Text>
+      {step === 0 ? screens.map((e) => (
+        <View key={e.id} style={[s.row, { padding: 10, borderRadius: 12, backgroundColor: c.mainSoft }]}>
+          <Photo code={e.code} name={e.name} size={48} />
+          <View style={{ flex: 1, minWidth: 0 }}><Text style={s.name}>{e.name}</Text><Text style={s.sub}>{fmt(free(e))} {e.unit} байна</Text></View>
+          <Stepper label={e.name} value={cart[e.id]} max={Math.floor(free(e))} onChange={(n) => set(e.id, Math.max(1, n))} />
+        </View>
+      )) : null}
+      {at?.items.map((e) => (
+        <View key={e.id} style={[s.row, { minHeight: 56 }]}>
+          <Photo code={e.code} name={e.name} size={48} />
+          <View style={{ flex: 1, minWidth: 0 }}><Text numberOfLines={2} style={s.name}>{e.name}</Text><Text style={s.sub}>{fmt(free(e))} {e.unit} байна</Text></View>
+          {pick(e)}
+        </View>
+      ))}
+    </Sheet>
+  </>;
 
   if (wide) {
     const n = (v: number, col: string, w: number) => <Text style={{ width: w, textAlign: 'right', fontSize: 15, fontWeight: '600', color: v ? col : c.edge }}>{fmt(v)}</Text>;

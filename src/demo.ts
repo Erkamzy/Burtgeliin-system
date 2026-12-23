@@ -4,7 +4,7 @@ import data from './demo-data.json';
 import type { Equipment, Loan, Member } from './types';
 import { free, isLate, plusDays } from './types';
 
-const fixed = ['Хяналтын систем', 'Тавилга эд хогшил', 'Засварын багаж', 'Сэлбэг', 'ЛЕД засварын сэлбэг', 'Үл хөдлөх, аж ахуйн хэрэгсэл', 'Программ хангамж'];
+const fixed = ['Тээврийн хэрэгсэл', 'Хяналтын систем', 'Тавилга эд хогшил', 'Засварын багаж', 'Сэлбэг', 'ЛЕД засварын сэлбэг', 'Үл хөдлөх, аж ахуйн хэрэгсэл', 'Программ хангамж'];
 type M = Omit<Member, 'pin'> & { pin: string };
 let seq = 0;
 const uid = () => `d${++seq}`;
