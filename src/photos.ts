@@ -265,6 +265,7 @@ export const byGroup: Record<string, string> = {
   "Дэлгэц": 'led-panel',
   "Хөгжим": 'pa-speaker',
   "Гэрэл": 'par',
+  "Шийд": 'power-distro',
   "Хяналтын систем": 'cctv',
   "Тээврийн хэрэгсэл": 'van',
   "Үл хөдлөх, аж ахуйн хэрэгсэл": 'warehouse',
