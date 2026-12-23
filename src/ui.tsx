@@ -1,8 +1,12 @@
-import React from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from './icons';
 import { byCode, src } from './photos';
+import { daysLate, iso, plusDays, type Loan, type Member } from './types';
+
+// Компьютерийн өргөн дэлгэц: хажуугийн цэс, хүснэгт. Нарийн дэлгэц: доод цэс, жагсаалт.
+export const useWide = () => useWindowDimensions().width >= 1000;
 
 export const c = {
   bg: '#FFFFFF', soft: '#F2F2EE', card: '#FFFFFF', ink: '#17181C', sub: '#5B5E66', line: '#DEDED8', edge: '#8A8D94',
@@ -15,6 +19,7 @@ export const fmtDate = (iso: string) => {
   const d = new Date(iso); const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
+export const fmtDay = (d: string) => d.replace(/-/g, '.');
 export const num = (s: string) => { const n = Number(s.trim().replace(',', '.')); return s.trim() !== '' && Number.isFinite(n) ? n : NaN; };
 
 export function Btn({ title, onPress, kind = 'main', busy, disabled }: { title: string; onPress: () => void; kind?: 'main' | 'soft' | 'bad'; busy?: boolean; disabled?: boolean }) {
@@ -87,11 +92,12 @@ export function Stepper({ value, max, onChange, label }: { value: number; max: n
 
 export function Sheet({ open, title, onClose, children, footer }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
   const ins = useSafeAreaInsets();
+  const wide = useWide();
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent animationType={wide ? 'fade' : 'slide'} onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.back}>
         <Pressable accessibilityLabel="Хаах" style={{ flex: 1, minHeight: 40 }} onPress={onClose} />
-        <View style={s.sheet}>
+        <View style={[s.sheet, wide && s.dialog]}>
           <View style={s.sheetH}>
             <Text accessibilityRole="header" style={[s.h2, { flex: 1 }]}>{title}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Хаах" onPress={onClose} style={s.icon}><Icon name="close" color={c.ink} /></Pressable>
@@ -99,6 +105,7 @@ export function Sheet({ open, title, onClose, children, footer }: { open: boolea
           <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }} contentContainerStyle={{ padding: 16, gap: 14 }}>{children}</ScrollView>
           {footer ? <View style={{ padding: 16, paddingBottom: 16 + ins.bottom, gap: 8, borderTopWidth: 1, borderColor: c.line }}>{footer}</View> : null}
         </View>
+        {wide ? <Pressable accessibilityLabel="Хаах" style={{ flex: 1, minHeight: 40 }} onPress={onClose} /> : null}
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -107,6 +114,80 @@ export function Sheet({ open, title, onClose, children, footer }: { open: boolea
 export const Err = ({ text }: { text: string }) => text ? <Text accessibilityRole="alert" style={{ color: c.bad, backgroundColor: c.badSoft, padding: 12, borderRadius: 8, fontSize: 15 }}>{text}</Text> : null;
 export const Tag = ({ text, tone }: { text: string; tone: 'out' | 'bad' | 'ok' }) =>
   <Text style={{ color: c[tone], backgroundColor: c[`${tone}Soft`], fontSize: 13, fontWeight: '600', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, overflow: 'hidden', alignSelf: 'flex-start' }}>{text}</Text>;
+// Буцаах хугацааны төлөв.
+export function Due({ l }: { l: Loan }) {
+  if (l.returned_at) return null;
+  if (l.custody) return <Tag tone="ok" text="Байнга хариуцсан" />;
+  if (!l.due_on) return <Tag tone="out" text="Буцаах өдөргүй" />;
+  const n = daysLate(l.due_on);
+  return n > 0 ? <Tag tone="bad" text={`${n} хоног хэтэрсэн`} /> : <Tag tone="out" text={n === 0 ? 'Өнөөдөр буцаана' : `${-n} хоног үлдсэн`} />;
+}
+
+const months = (y: number, m: number) => {
+  const lead = (new Date(y, m, 1).getDay() + 6) % 7; const len = new Date(y, m + 1, 0).getDate();
+  return [...Array(lead).fill(0), ...Array.from({ length: len }, (_, i) => i + 1), ...Array((7 - ((lead + len) % 7)) % 7).fill(0)] as number[];
+};
+export function DatePick({ label, value, onChange }: { label: string; value: string; onChange: (d: string) => void }) {
+  const [at, setAt] = useState(() => { const d = value ? new Date(`${value}T12:00:00`) : new Date(); return { y: d.getFullYear(), m: d.getMonth() }; });
+  const today = plusDays(0);
+  const move = (n: number) => setAt(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
+  const set = (d: string) => { onChange(d); setAt({ y: Number(d.slice(0, 4)), m: Number(d.slice(5, 7)) - 1 }); };
+  const past = iso(new Date(at.y, at.m, 1)) <= today;
+  const cells = months(at.y, at.m);
+  const quick: [string, number][] = [['Өнөөдөр', 0], ['Маргааш', 1], ['3 хоног', 3], ['7 хоног', 7]];
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={s.label}>{label}{value ? `: ${fmtDay(value)}` : ''}</Text>
+      <Chips wrap items={quick.map(([t, n]) => ({ key: plusDays(n), label: t }))} value={value} onChange={set} />
+      <View style={[s.card, { padding: 8 }]}>
+        <View style={s.row}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Өмнөх сар" disabled={past} onPress={() => move(-1)} style={[s.icon, past && { opacity: 0.25 }]}><Icon name="back" size={20} color={c.ink} /></Pressable>
+          <Text style={[s.name, { flex: 1, textAlign: 'center' }]}>{at.y} оны {at.m + 1}-р сар</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Дараа сар" onPress={() => move(1)} style={s.icon}><Icon name="next" size={20} color={c.ink} /></Pressable>
+        </View>
+        <View style={{ flexDirection: 'row' }}>{['Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя', 'Ня'].map((d) => <Text key={d} style={[s.sub, { flex: 1, textAlign: 'center', fontSize: 13 }]}>{d}</Text>)}</View>
+        {Array.from({ length: cells.length / 7 }, (_, r) => (
+          <View key={r} style={{ flexDirection: 'row' }}>
+            {cells.slice(r * 7, r * 7 + 7).map((n, i) => {
+              if (!n) return <View key={i} style={{ flex: 1 }} />;
+              const d = iso(new Date(at.y, at.m, n)); const on = d === value; const off = d < today;
+              return (
+                <Pressable key={i} accessibilityRole="button" accessibilityLabel={fmtDay(d)} accessibilityState={{ selected: on, disabled: off }} disabled={off} onPress={() => set(d)}
+                  style={{ flex: 1, height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.main : 'transparent', borderWidth: d === today && !on ? 1 : 0, borderColor: c.edge }}>
+                  <Text style={{ fontSize: 15, fontWeight: on ? '700' : '500', color: on ? '#fff' : off ? '#B9BBC0' : c.ink }}>{n}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+// Нэг хариуцагчийг жагсаалтаас чагталж сонгоно. Сонгосны дараа жагсаалт хураагдана.
+export function PersonPick({ label, people, value, onChange }: { label: string; people: Member[]; value: string; onChange: (id: string) => void }) {
+  const [open, setOpen] = useState(!value);
+  const list = open || !value ? people : people.filter((m) => m.id === value);
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={s.label}>{label}</Text>
+      <View accessibilityRole="radiogroup" style={[s.card, { padding: 0, overflow: 'hidden' }]}>
+        {list.map((m, i) => {
+          const on = m.id === value;
+          return (
+            <Pressable key={m.id} accessibilityRole="radio" accessibilityLabel={m.name} accessibilityState={{ checked: on }} onPress={() => { if (on && !open) return setOpen(true); onChange(m.id); setOpen(false); }}
+              style={[s.row, { minHeight: 48, paddingHorizontal: 12, borderTopWidth: i ? 1 : 0, borderColor: c.line, backgroundColor: on ? c.mainSoft : c.card }]}>
+              <View style={{ width: 24, height: 24, borderRadius: 6, borderWidth: on ? 0 : 1.5, borderColor: c.edge, backgroundColor: on ? c.main : '#fff', alignItems: 'center', justifyContent: 'center' }}>{on ? <Icon name="check" size={18} color="#fff" /> : null}</View>
+              <Text style={[s.name, { flex: 1 }]}>{m.name}</Text>
+              {on && !open ? <Text style={{ fontSize: 14, fontWeight: '600', color: c.main }}>Солих</Text> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
 export const Empty = ({ text }: { text: string }) => <Text style={{ color: c.sub, fontSize: 16, textAlign: 'center', padding: 32, lineHeight: 23 }}>{text}</Text>;
 
 export const s = StyleSheet.create({
@@ -124,5 +205,6 @@ export const s = StyleSheet.create({
   stepI: { width: 56, height: 44, textAlign: 'center', fontSize: 16, fontWeight: '700', color: c.ink, padding: 0 },
   back: { flex: 1, backgroundColor: 'rgba(15,16,22,0.55)' },
   sheet: { backgroundColor: c.bg, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '90%', width: '100%', maxWidth: 640, alignSelf: 'center' },
+  dialog: { maxWidth: 560, borderRadius: 16, maxHeight: '88%' },
   sheetH: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8, gap: 12, borderBottomWidth: 1, borderColor: c.line },
 });

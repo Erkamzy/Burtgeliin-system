@@ -12,23 +12,25 @@ const rpc = async (fn, args) => {
     return r.rows[0].v;
   } finally { await c.query('reset role'); c.release(); }
 };
-const id = {}; let A, B, C;
+const id = {}; let A, B, C, D;
+const day = (n) => new Date(Date.now() + 8 * 36e5 + n * 864e5).toISOString().slice(0, 10); // Улаанбаатарын өдөр
 const eq = async (code) => (await rpc('snapshot', { p_token: A })).equipment.find((e) => e.code === code);
 
 test.before(async () => {
   await db.query(`insert into org values (true, 'ТЕСТ', _hash('kod123'))`);
-  for (const [n, r, p] of [['Нярав', 'admin', '111111'], ['Бат', 'user', '2222'], ['Сараа', 'user', '3333']])
+  for (const [n, r, p] of [['Нярав', 'admin', '111111'], ['Бат', 'user', '2222'], ['Сараа', 'user', '3333'], ['Захирал', 'admin', '4444']])
     id[n] = (await db.query(`insert into members(name,role,pin_hash) values($1,$2,extensions.crypt($3,extensions.gen_salt('bf',4))) returning id`, [n, r, p])).rows[0].id;
+  await db.query(`update members set can_issue = true where name = 'Нярав'`);
   const log = async (n, p) => (await rpc('login', { p_code: 'KOD123 ', p_member: id[n], p_pin: p })).token;
-  A = await log('Нярав', '111111'); B = await log('Бат', '2222'); C = await log('Сараа', '3333');
-  assert.ok(A && B && C);
+  A = await log('Нярав', '111111'); B = await log('Бат', '2222'); C = await log('Сараа', '3333'); D = await log('Захирал', '4444');
+  assert.ok(A && B && C && D);
 });
 test.after(() => db.end());
 
 test('anon cannot touch tables or internal functions', async () => {
   const c = await db.connect();
   await c.query('set role anon');
-  for (const q of ['select * from members', 'select * from equipment', 'delete from loans', `select _me('x')`, `select _hash('x')`, `select _needs_pin('user')`])
+  for (const q of ['select * from members', 'select * from equipment', 'delete from loans', `select _me('x')`, `select _hash('x')`, `select _needs_pin('user')`, `select _today()`])
     await assert.rejects(c.query(q), /permission denied/);
   await c.query('reset role'); c.release();
 });
@@ -52,26 +54,63 @@ test('pin mode: all, admins, none', async () => {
   await mode('all');
   assert.equal(await go('Бат', ''), false);
 });
-test('take, partial return with broken, history', async () => {
+const issue = (t, code, qty, x = {}) => eq(code).then((e) => rpc('issue', { p_token: t, p_items: [{ id: e.id, qty }], p_member: id['Бат'], p_due: day(2), ...x }));
+test('only the storekeeper issues, returns and moves dates', async () => {
+  for (const t of [B, D]) await assert.rejects(issue(t, 'LED-020', 1), /зөвхөн нярав/);
+  const e = await eq('LED-020');
+  for (const t of [B, D]) await assert.rejects(rpc('take', { p_token: t, p_items: [{ id: e.id, qty: 1 }] }), /зөвхөн нярав/);
+  await issue(A, 'LED-012', 1);
+  const [l] = await rpc('list_loans', { p_token: A, p_open: true });
+  for (const t of [B, D]) {
+    await assert.rejects(rpc('give_back', { p_token: t, p_loan: l.id, p_qty: 1 }), /зөвхөн нярав/);
+    await assert.rejects(rpc('set_due', { p_token: t, p_loans: [l.id], p_due: day(3) }), /зөвхөн нярав/);
+  }
+  await rpc('give_back', { p_token: A, p_loan: l.id, p_qty: 1 });
+});
+test('issue, partial return with broken, history', async () => {
   const e = await eq('LED-020'); // BSW400: 24, 7 эвдэрсэн
-  assert.deepEqual([e.total, e.broken, e.out], [24, 7, 0]);
-  await assert.rejects(rpc('take', { p_token: B, p_items: [{ id: e.id, qty: 18 }] }), /хүрэлцэхгүй.*17/);
-  await assert.rejects(rpc('take', { p_token: B, p_items: [] }), /сонгоогүй/);
-  await rpc('take', { p_token: B, p_items: [{ id: e.id, qty: 10 }], p_event: 'Наадам' });
-  const [l] = await rpc('list_loans', { p_token: B, p_open: true, p_mine: true });
-  assert.equal(l.member, 'Бат'); assert.equal(l.event, 'Наадам'); assert.ok(l.taken_at); assert.equal(l.returned_at, null);
-  await assert.rejects(rpc('give_back', { p_token: C, p_loan: l.id, p_qty: 1 }), /өөрийн/);
-  await assert.rejects(rpc('give_back', { p_token: B, p_loan: l.id, p_qty: 11 }), /буруу/);
-  await rpc('give_back', { p_token: B, p_loan: l.id, p_qty: 4, p_broken: 1 });
+  assert.deepEqual([e.total, e.broken, e.out, e.kind], [24, 7, 0, 'rent']);
+  await assert.rejects(issue(A, 'LED-020', 18), /хүрэлцэхгүй.*17/);
+  await assert.rejects(rpc('issue', { p_token: A, p_items: [], p_member: id['Бат'], p_due: day(1) }), /сонгоогүй/);
+  await assert.rejects(issue(A, 'LED-020', 1, { p_member: null }), /хүнээ/);
+  await assert.rejects(issue(A, 'LED-020', 1, { p_due: null }), /өдрөө/);
+  await assert.rejects(issue(A, 'LED-020', 1, { p_due: day(-1) }), /өнгөрсөн/);
+  await issue(A, 'LED-020', 10, { p_event: 'Наадам' });
+  const [l] = await rpc('list_loans', { p_token: B, p_open: true });
+  assert.deepEqual([l.member, l.event, l.due_on, l.issued_by, l.returned_at, l.custody], ['Бат', 'Наадам', day(2), 'Нярав', null, false]);
+  await assert.rejects(rpc('give_back', { p_token: A, p_loan: l.id, p_qty: 11 }), /буруу/);
+  await rpc('give_back', { p_token: A, p_loan: l.id, p_qty: 4, p_broken: 1 });
   let n = await eq('LED-020'); assert.deepEqual([n.out, n.broken], [6, 8]);
   await rpc('give_back', { p_token: A, p_loan: l.id, p_qty: 6 });
   await assert.rejects(rpc('give_back', { p_token: A, p_loan: l.id, p_qty: 6 }), /Аль хэдийн/);
-  const h = await rpc('list_loans', { p_token: C });
-  assert.equal(h.length, 2); assert.ok(h.every((x) => x.returned_at)); assert.equal(h.reduce((s, x) => s + x.qty, 0), 10);
+  const h = (await rpc('list_loans', { p_token: D })).filter((x) => x.code === 'LED-020');
+  assert.equal(h.length, 2); assert.ok(h.every((x) => x.returned_at && x.due_on === day(2) && x.issued_by === 'Нярав'));
+  assert.equal(h.reduce((s, x) => s + x.qty, 0), 10);
 });
-test('two people cannot take the last items at once', async () => {
-  const e = await eq('LED-009'); // 4 ширхэг
-  const r = await Promise.allSettled([B, C].map((t) => rpc('take', { p_token: t, p_items: [{ id: e.id, qty: 3 }] })));
+test('a user sees only own loans and no stock', async () => {
+  await issue(A, 'LED-016', 1);
+  assert.deepEqual([(await rpc('list_loans', { p_token: C })).length, (await rpc('list_loans', { p_token: C, p_mine: false })).length], [0, 0]);
+  assert.ok((await rpc('list_loans', { p_token: B })).every((x) => x.member === 'Бат'));
+  const s = await rpc('snapshot', { p_token: C });
+  assert.deepEqual([s.equipment, s.members, s.me.can_issue], [[], null, false]);
+});
+test('overdue count, moving the date, permanent custody', async () => {
+  const over = async (t) => (await rpc('snapshot', { p_token: t })).overdue;
+  const [l] = await rpc('list_loans', { p_token: B, p_open: true });
+  await rpc('set_due', { p_token: A, p_loans: [l.id], p_due: day(0) });
+  assert.deepEqual([await over(A), await over(B)], [0, 0]); // өнөөдөр хугацаа хэтрээгүй
+  await db.query('update loans set due_on = $1 where id = $2', [day(-1), l.id]);
+  assert.deepEqual([await over(A), await over(D), await over(B), await over(C)], [1, 1, 1, 0]);
+  await assert.rejects(rpc('set_due', { p_token: A, p_loans: [l.id], p_due: day(-1) }), /өнгөрсөн/);
+  await rpc('set_due', { p_token: A, p_loans: [l.id], p_due: day(5) });
+  assert.equal(await over(A), 0);
+  await issue(A, 'LED-148', 1, { p_custody: true, p_due: day(1) });
+  const c = (await rpc('list_loans', { p_token: B, p_open: true })).find((x) => x.custody);
+  assert.equal(c.due_on, null);
+  await assert.rejects(rpc('set_due', { p_token: A, p_loans: [c.id], p_due: day(1) }), /олдсонгүй/);
+});
+test('two issues cannot take the last items at once', async () => {
+  const r = await Promise.allSettled([1, 2].map(() => issue(A, 'LED-009', 3))); // 4 ширхэг
   assert.equal(r.filter((x) => x.status === 'fulfilled').length, 1);
 });
 test('admin rules', async () => {
@@ -79,11 +118,20 @@ test('admin rules', async () => {
   await assert.rejects(rpc('save_equipment', { p_token: B, p }), /админ/);
   await rpc('save_equipment', { p_token: A, p });
   assert.equal((await eq('LED-195')).name, 'Шинэ гэрэл');
+  await rpc('save_equipment', { p_token: D, p: { ...(await eq('LED-195')), kind: 'fixed' } });
+  assert.equal((await eq('LED-195')).kind, 'fixed');
+  const { kind, ...old } = await eq('LED-195');
+  await rpc('save_equipment', { p_token: A, p: old });
+  assert.equal((await eq('LED-195')).kind, 'fixed'); // хуучин апп ангиллыг өөрчлөхгүй
+  await assert.rejects(rpc('save_equipment', { p_token: A, p: { ...old, kind: 'x' } }), /Ангилал/);
   const e = await eq('LED-009');
   await assert.rejects(rpc('save_equipment', { p_token: A, p: { ...e, total: 1 } }), /гадуур/);
   await assert.rejects(rpc('save_member', { p_token: A, p: { name: 'бат', pin: '1234' } }), /бүртгэлтэй/);
   await assert.rejects(rpc('save_member', { p_token: A, p: { name: 'Дорж', pin: '12' } }), /ПИН/);
   await assert.rejects(rpc('save_member', { p_token: A, p: { id: id['Нярав'], name: 'Нярав', role: 'user' } }), /Өөрийн/);
+  await assert.rejects(rpc('save_member', { p_token: A, p: { id: id['Бат'], name: 'Бат', role: 'user', can_issue: true } }), /Гаргах эрх/);
+  await rpc('save_member', { p_token: A, p: { id: id['Нярав'], name: 'Нярав', role: 'admin' } });
+  assert.equal((await rpc('snapshot', { p_token: A })).me.can_issue, true);
   await rpc('save_member', { p_token: A, p: { id: id['Бат'], name: 'Бат', role: 'user', active: false } });
   await assert.rejects(rpc('snapshot', { p_token: B }), /SESSION/);
 });

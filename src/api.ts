@@ -41,7 +41,9 @@ export const api = {
   logout: (t: string) => rpc<null>('logout', { p_token: t }),
   snapshot: (t: string) => rpc<Snapshot>('snapshot', { p_token: t }),
   loans: (t: string, open: boolean, mine: boolean) => rpc<Loan[]>('list_loans', { p_token: t, p_open: open, p_mine: mine }),
-  take: (t: string, items: { id: string; qty: number }[], event: string) => rpc<number>('take', { p_token: t, p_items: items, p_event: event }),
+  issue: (t: string, items: { id: string; qty: number }[], member: string, event: string, due: string | null, custody: boolean) =>
+    rpc<number>('issue', { p_token: t, p_items: items, p_member: member, p_event: event, p_due: due, p_custody: custody }),
+  setDue: (t: string, loans: string[], due: string) => rpc<number>('set_due', { p_token: t, p_loans: loans, p_due: due }),
   giveBack: (t: string, loan: string, qty: number, broken: number) =>
     rpc<null>('give_back', { p_token: t, p_loan: loan, p_qty: qty, p_broken: broken }),
   saveEquipment: (t: string, p: object) => rpc<string>('save_equipment', { p_token: t, p }),
