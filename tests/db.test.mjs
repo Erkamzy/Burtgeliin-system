@@ -54,7 +54,7 @@ test('pin mode: all, admins, none', async () => {
   await mode('all');
   assert.equal(await go('Бат', ''), false);
 });
-const issue = (t, code, qty, x = {}) => eq(code).then((e) => rpc('issue', { p_token: t, p_items: [{ id: e.id, qty }], p_member: id['Бат'], p_due: day(2), ...x }));
+const issue = (t, code, qty, x = {}) => eq(code).then((e) => rpc('issue', { p_token: t, p_items: [{ id: e.id, qty }], p_member: id['Бат'], p_event: 'Ажил', p_due: day(2), ...x }));
 test('only the storekeeper issues, returns and moves dates', async () => {
   for (const t of [B, D]) await assert.rejects(issue(t, 'LED-020', 1), /зөвхөн нярав/);
   const e = await eq('LED-020');
@@ -71,9 +71,10 @@ test('issue, partial return with broken, history', async () => {
   const e = await eq('LED-020'); // BSW400: 24, 7 эвдэрсэн
   assert.deepEqual([e.total, e.broken, e.out, e.kind], [24, 7, 0, 'rent']);
   await assert.rejects(issue(A, 'LED-020', 18), /хүрэлцэхгүй.*17/);
-  await assert.rejects(rpc('issue', { p_token: A, p_items: [], p_member: id['Бат'], p_due: day(1) }), /сонгоогүй/);
+  await assert.rejects(rpc('issue', { p_token: A, p_items: [], p_member: id['Бат'], p_event: 'Ажил', p_due: day(1) }), /сонгоогүй/);
   await assert.rejects(issue(A, 'LED-020', 1, { p_member: null }), /хүнээ/);
   await assert.rejects(issue(A, 'LED-020', 1, { p_due: null }), /өдрөө/);
+  await assert.rejects(issue(A, 'LED-020', 1, { p_event: '  ' }), /Ажлын нэр/);
   await assert.rejects(issue(A, 'LED-020', 1, { p_due: day(-1) }), /өнгөрсөн/);
   await issue(A, 'LED-020', 10, { p_event: 'Наадам' });
   const [l] = await rpc('list_loans', { p_token: B, p_open: true });
@@ -104,7 +105,7 @@ test('overdue count, moving the date, permanent custody', async () => {
   await assert.rejects(rpc('set_due', { p_token: A, p_loans: [l.id], p_due: day(-1) }), /өнгөрсөн/);
   await rpc('set_due', { p_token: A, p_loans: [l.id], p_due: day(5) });
   assert.equal(await over(A), 0);
-  await issue(A, 'LED-148', 1, { p_custody: true, p_due: day(1) });
+  await issue(A, 'LED-148', 1, { p_custody: true, p_event: '', p_due: day(1) });
   const c = (await rpc('list_loans', { p_token: B, p_open: true })).find((x) => x.custody);
   assert.equal(c.due_on, null);
   await assert.rejects(rpc('set_due', { p_token: A, p_loans: [c.id], p_due: day(1) }), /олдсонгүй/);

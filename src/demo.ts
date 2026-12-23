@@ -52,6 +52,7 @@ export async function demoRpc(fn: string, a: any): Promise<unknown> {
         .sort((x, y) => (y.returned_at ?? y.taken_at).localeCompare(x.returned_at ?? x.taken_at));
     case 'issue': {
       if (!me.can_issue) fail('Төхөөрөмжийг зөвхөн нярав гаргана');
+      if (!a.p_custody && !String(a.p_event ?? '').trim()) fail('Ажлын нэрээ бичнэ үү');
       const to = members.find((m) => m.id === a.p_member) ?? fail('Хариуцах хүнээ сонгоно уу');
       for (const i of a.p_items) { const e = eqs.find((x) => x.id === i.id)!; if (i.qty > free(e)) fail(`${e.name} үлдэгдэл хүрэлцэхгүй байна`); }
       for (const i of a.p_items) add(eqs.find((x) => x.id === i.id)!, to, i.qty, a.p_event, Date.now(), undefined, a.p_custody ? null : a.p_due, a.p_custody);

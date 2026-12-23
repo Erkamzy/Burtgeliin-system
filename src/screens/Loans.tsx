@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, SectionList, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, SectionList, Text, View } from 'react-native';
 import { api } from '../api';
 import { daysLate, isLate, type Loan, type Member } from '../types';
 import { Btn, Chips, DatePick, Due, Empty, Err, Photo, Search, Sheet, Stepper, Tag, c, fmt, fmtDate, fmtDay, s, useWide } from '../ui';
+import { Icon } from '../icons';
 
 type P = { token: string; me: Member; version: number; onDone: (msg: string) => void; onError: (e: Error) => void };
 type F = 'open' | 'late' | 'custody' | 'all';
@@ -15,6 +16,7 @@ export function Loans({ token, me, version, onDone, onError }: P) {
   const [rows, setRows] = useState<Loan[] | null>(null);
   const [filter, setFilter] = useState<F>('open');
   const [q, setQ] = useState('');
+  const [shown, setShown] = useState<Record<string, boolean>>({});
   const [sel, setSel] = useState<Loan | null>(null);
   const [many, setMany] = useState<Loan[] | null>(null);
   const [move, setMove] = useState<Loan[] | null>(null);
@@ -48,8 +50,9 @@ export function Loans({ token, me, version, onDone, onError }: P) {
   const map = new Map<string, Loan[]>();
   for (const l of list) { const k = `${l.member_id}|${l.taken_at}`; map.set(k, [...(map.get(k) ?? []), l]); }
   const late = (d: Loan[]) => Math.max(0, ...d.filter(isLate).map((l) => daysLate(l.due_on!)));
-  const sections = [...map].map(([key, data]) => ({ key, data }));
-  if (open) sections.sort((a, b) => late(b.data) - late(a.data));
+  // Жагсаалт анхандаа хаалттай. Хайж байхад олдсон зүйл нь шууд харагдана.
+  const sections = [...map].map(([key, all]) => { const on = shown[key] ?? !!t; return { key, all, on, data: on ? all : [] }; });
+  if (open) sections.sort((a, b) => late(b.all) - late(a.all));
   const myLate = mine ? (rows ?? []).filter(isLate) : [];
 
   const filters: { key: F; label: string }[] = mine ? [{ key: 'open', label: 'Одоо надад байгаа' }, { key: 'all', label: 'Бүх түүх' }]
@@ -72,21 +75,15 @@ export function Loans({ token, me, version, onDone, onError }: P) {
       </View> : null}
       {loadErr ? <View style={{ padding: 16, gap: 8 }}><Err text={loadErr} /><Btn kind="soft" title="Дахин оролдох" onPress={load} /></View> : !rows ? <ActivityIndicator color={c.main} style={{ margin: 32 }} /> : (
         <SectionList sections={sections} keyExtractor={(l) => l.id} stickySectionHeadersEnabled={false} contentContainerStyle={{ paddingBottom: 24 }} ListEmptyComponent={<Empty text={nothing} />}
-          renderSectionHeader={({ section: { data } }) => {
-            const l = data[0]; const out = issuer ? data.filter((x) => !x.returned_at) : []; const dated = out.filter((x) => !x.custody);
-            const acts = <>
-              {dated.length ? <Btn kind="soft" title="Өдөр солих" onPress={() => { setErr(''); setDay(''); setMove(dated); }} /> : null}
-              {out.length > 1 ? <Btn kind="soft" title="Бүгдийг авах" onPress={() => { setErr(''); setMany(out); }} /> : null}
+          renderSectionHeader={({ section: { key, all, on } }) => {
+            const out = all.filter((x) => !x.returned_at); const dated = out.filter((x) => !x.custody);
+            return <>
+              <GroupHead all={all} on={on} mine={mine} wide={wide} onPress={() => setShown((v) => ({ ...v, [key]: !on }))} />
+              {on && issuer && out.length ? <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 10, justifyContent: wide ? 'flex-end' : 'flex-start' }}>
+                {dated.length ? <Btn kind="soft" title="Өдөр солих" onPress={() => { setErr(''); setDay(''); setMove(dated); }} /> : null}
+                {out.length > 1 ? <Btn kind="soft" title="Бүгдийг авах" onPress={() => { setErr(''); setMany(out); }} /> : null}
+              </View> : null}
             </>;
-            return (
-              <View style={[{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 10, gap: 10 }, wide && { flexDirection: 'row', alignItems: 'center', backgroundColor: c.soft, paddingTop: 12, marginTop: 12 }]}>
-                <View style={{ flex: wide ? 1 : undefined, minWidth: 0 }}>
-                  <Text style={s.h2}>{mine ? l.event || (l.custody ? 'Байнга хариуцсан багаж' : 'Ажлын нэр бичээгүй') : l.member}{!mine && l.event ? <Text style={{ fontWeight: '500', color: c.sub }}>  {l.event}</Text> : null}</Text>
-                  <Text style={s.sub}>Гарсан: {fmtDate(l.taken_at)}{l.due_on ? ` · Буцаах: ${fmtDay(l.due_on)}` : ''}</Text>
-                </View>
-                {out.length ? <View style={{ flexDirection: 'row', gap: 8 }}>{acts}</View> : null}
-              </View>
-            );
           }}
           renderItem={({ item: l }) => wide ? (
             <View style={[s.row, { paddingHorizontal: 16, minHeight: 64, borderBottomWidth: 1, borderColor: c.line }]}>
@@ -124,5 +121,42 @@ export function Loans({ token, me, version, onDone, onError }: P) {
         {move ? <><Text style={s.sub}>{move[0].member}, {move.length} төрөл. {move[0].due_on ? `Одоогийн өдөр ${fmtDay(move[0].due_on)}.` : 'Одоо буцаах өдөргүй байна.'}</Text><DatePick label="Шинэ өдөр" value={day} onChange={setDay} /></> : null}
       </Sheet>
     </View>
+  );
+}
+
+const When = ({ label, day, note, tone = c.ink, wide }: { label: string; day: string; note?: string; tone?: string; wide: boolean }) => (
+  <View style={wide ? { width: 160 } : { flex: 1, minWidth: 0 }}>
+    <Text style={[s.sub, { fontWeight: '600' }]}>{label}</Text>
+    <Text style={{ fontSize: wide ? 24 : 21, lineHeight: 30, fontWeight: '800', color: tone, fontVariant: ['tabular-nums'] }}>{day}</Text>
+    {note ? <Text style={{ fontSize: 15, lineHeight: 20, fontWeight: '600', color: tone === c.ink ? c.sub : tone }}>{note}</Text> : null}
+  </View>
+);
+
+// Нэг гаралтын толгой: ямар ажилд, хэн, хэзээ гарч, хэзээ буцах. Дарахад зүйлсийн жагсаалт нээгдэнэ.
+function GroupHead({ all, on, mine, wide, onPress }: { all: Loan[]; on: boolean; mine: boolean; wide: boolean; onPress: () => void }) {
+  const l = all[0];
+  const out = all.filter((x) => !x.returned_at);
+  const due = out.map((x) => x.due_on).filter((d): d is string => !!d).sort()[0];
+  const n = due ? daysLate(due) : 0;
+  const job = l.event || (l.custody ? 'Байнга хариуцсан багаж' : 'Ажлын нэр бичээгүй');
+  const [day, time] = fmtDate(l.taken_at).split(' ');
+  const last = all.map((x) => x.returned_at ?? '').sort().at(-1)!;
+  const [backDay, backTime] = last ? fmtDate(last).split(' ') : ['', ''];
+  const back = !out.length ? <When wide={wide} label="Буцаасан" day={backDay} note={backTime} tone={c.ok} />
+    : due ? <When wide={wide} label="Буцаах" day={fmtDay(due)} note={n > 0 ? `${n} хоног хэтэрсэн` : n === 0 ? 'Өнөөдөр буцаана' : `${-n} хоног үлдсэн`} tone={n > 0 ? c.bad : n === 0 ? c.out : c.ink} />
+    : <When wide={wide} label="Буцаах" day={l.custody ? 'Байнга' : 'Өдөргүй'} tone={l.custody ? c.ink : c.out} />;
+  return (
+    <Pressable accessibilityRole="button" aria-expanded={on} accessibilityLabel={`${job}, ${l.member}, ${all.length} төрөл`} onPress={onPress}
+      style={({ pressed }) => [{ marginHorizontal: 16, marginTop: 14, padding: wide ? 18 : 14, gap: 14, borderRadius: 14, borderWidth: 1, borderColor: n > 0 ? c.bad : c.line, backgroundColor: pressed ? c.mainSoft : c.soft }, wide && { flexDirection: 'row', alignItems: 'center', gap: 20 }]}>
+      <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: 4 }}>
+        <Text style={{ fontSize: wide ? 24 : 22, lineHeight: 29, fontWeight: '800', color: l.event ? c.main : l.custody ? c.ink : c.out }}>{job}</Text>
+        {mine ? null : <Text style={{ fontSize: 17, lineHeight: 23, fontWeight: '600', color: c.ink }}>{l.member}</Text>}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 12 }}><When wide={wide} label="Гарсан" day={day} note={time} />{back}</View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <Text style={[s.name, { color: c.main }]}>{all.length} төрөл{wide ? '' : on ? ', хаах' : ', жагсаалт харах'}</Text>
+        <Icon name={on ? 'up' : 'down'} size={24} color={c.main} />
+      </View>
+    </Pressable>
   );
 }

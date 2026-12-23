@@ -51,7 +51,7 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
     // Нэг гаралтад нэг л удаа өөрөө нээгдэнэ. Дараа нь товчоор дахин нээж болно.
     if (isScreen(e) && plan.length && !(asked && screens.length)) { setAsked(true); setInfo(null); setStep(0); }
   };
-  const missing = !picked.length ? 'Төхөөрөмжөө сонгоно уу' : !who ? 'Хариуцах хүнээ сонгоно уу' : !custody && !due ? 'Буцаах өдрөө сонгоно уу' : '';
+  const missing = !picked.length ? 'Төхөөрөмжөө сонгоно уу' : !who ? 'Хариуцах хүнээ сонгоно уу' : !custody && !event.trim() ? 'Ажлын нэрээ бичнэ үү' : !custody && !due ? 'Буцаах өдрөө сонгоно уу' : '';
 
   const go = async () => {
     setBusy(true); setErr('');
@@ -85,7 +85,7 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
       </View>
       {screens.length && plan.length ? <Btn kind="soft" title="Дэлгэцийн дагалдах зүйлс сонгох" onPress={() => { setOpen(false); setStep(0); }} /> : null}
       <PersonPick key={who ? 'set' : 'none'} label="Хариуцах хүн" people={people} value={who} onChange={setWho} />
-      <Field label="Ажил, арга хэмжээ" value={event} onChangeText={setEvent} maxLength={120} />
+      <Field label={custody ? 'Тайлбар (заавал биш)' : 'Ажлын нэр'} value={event} onChangeText={setEvent} maxLength={120} />
       {custody ? null : <DatePick label="Ажил дуусаж, буцаах өдөр" value={due} onChange={setDue} />}
       <View style={[s.row, { minHeight: 48 }]}>
         <View style={{ flex: 1 }}><Text style={s.label}>Байнга хариуцуулах</Text><Text style={s.sub}>Хуваарилсан багажид. Буцаах өдөргүй.</Text></View>
