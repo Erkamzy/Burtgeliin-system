@@ -127,38 +127,42 @@ test('changing the responsible person', async () => {
   await rpc('give_back', { p_token: A, p_loan: l.id, p_qty: 1 });
   await assert.rejects(rpc('change_holder', { p_token: A, p_loans: [l.id], p_member: id['Бат'] }), /олдсонгүй/);
 });
-test('jobs: everyone sees and edits, only sent fields change', async () => {
+test('jobs: admins edit, everyone sees and ticks, only sent fields change', async () => {
   const list = async (t, d = false) => (await rpc('list_jobs', { p_token: t, p_done: d })).jobs;
   const save = (t, p) => rpc('save_job', { p_token: t, p });
   await assert.rejects(rpc('list_jobs', { p_token: 'x' }), /SESSION/);
-  await assert.rejects(save(B, { title: '  ' }), /нэрээ/);
-  await assert.rejects(save(B, { title: 'x'.repeat(121) }), /урт/);
-  const j = await save(B, { title: ' Танхим ', day: day(1) });
-  await save(C, { id: j, note: '4.5x3', assignee_id: id['Сараа'] });
+  await assert.rejects(save(A, { title: '  ' }), /нэрээ/);
+  await assert.rejects(save(A, { title: 'x'.repeat(121) }), /урт/);
+  const j = await save(A, { title: ' Танхим ', day: day(1) });
+  await save(A, { id: j, note: '4.5x3', assignee_id: id['Сараа'] });
   await save(D, { id: j, starred: true });
   let [x] = await list(C);
-  assert.deepEqual([x.title, x.day, x.note, x.assignee, x.starred, x.created_by], ['Танхим', day(1), '4.5x3', 'Сараа', true, 'Бат']);
-  await assert.rejects(save(B, { id: j, title: '' }), /нэрээ/);
-  await assert.rejects(save(B, { id: j, assignee_id: j }), /олдсонгүй/);
-  await save(B, { id: j, day: null, assignee_id: null });
+  assert.deepEqual([x.title, x.day, x.note, x.assignee, x.starred, x.created_by], ['Танхим', day(1), '4.5x3', 'Сараа', true, 'Нярав']);
+  for (const p of [{ title: 'Шинэ' }, { id: j, title: 'x' }, { id: j, day: null }, { id: j, note: '' }, { id: j, starred: false }, { id: j, assignee_id: id['Бат'], done: true }])
+    await assert.rejects(save(B, p), /зөвхөн админ/);
+  await assert.rejects(save(A, { id: j, title: '' }), /нэрээ/);
+  await assert.rejects(save(A, { id: j, assignee_id: j }), /олдсонгүй/);
+  await save(A, { id: j, day: null, assignee_id: null });
   [x] = await list(B);
   assert.deepEqual([x.day, x.assignee, x.note], [null, null, '4.5x3']);
-  const s1 = await rpc('save_step', { p_token: B, p: { job_id: j, title: 'Угсрах' } });
-  const s2 = await rpc('save_step', { p_token: C, p: { job_id: j, title: 'Буулгах' } });
+  const s1 = await rpc('save_step', { p_token: A, p: { job_id: j, title: 'Угсрах' } });
+  const s2 = await rpc('save_step', { p_token: D, p: { job_id: j, title: 'Буулгах' } });
+  for (const p of [{ job_id: j, title: 'x' }, { id: s1, title: 'x' }]) await assert.rejects(rpc('save_step', { p_token: C, p }), /зөвхөн админ/);
+  await assert.rejects(rpc('delete_step', { p_token: C, p_step: s1 }), /зөвхөн админ/);
   await rpc('save_step', { p_token: C, p: { id: s1, done: true } });
   assert.deepEqual((await list(B))[0].steps.map((s) => [s.title, s.done]), [['Угсрах', true], ['Буулгах', false]]);
-  await rpc('delete_step', { p_token: B, p_step: s2 });
+  await rpc('delete_step', { p_token: A, p_step: s2 });
   assert.equal((await list(B))[0].steps.length, 1);
   await save(C, { id: j, done: true });
   assert.deepEqual([(await list(B)).length, (await list(B, true))[0].done_by], [0, 'Сараа']);
   await save(C, { id: j, done: false });
   assert.equal((await list(B))[0].done_by, null);
-  await assert.rejects(rpc('delete_job', { p_token: C, p_job: j }), /зөвхөн админ/);
-  await rpc('delete_job', { p_token: B, p_job: j });
+  await assert.rejects(rpc('delete_job', { p_token: B, p_job: j }), /зөвхөн админ/);
+  await rpc('delete_job', { p_token: A, p_job: j });
   assert.equal((await list(B)).length, 0);
 });
 test('jobs: equipment link survives a partial return and job deletion', async () => {
-  const j = await rpc('save_job', { p_token: C, p: { title: 'Тайзны ажил' } });
+  const j = await rpc('save_job', { p_token: D, p: { title: 'Тайзны ажил' } });
   await issue(A, 'LED-019', 2, { p_event: '', p_job: j, p_member: id['Бат'] });
   await assert.rejects(issue(A, 'LED-019', 1, { p_job: id['Бат'] }), /Ажил олдсонгүй/);
   const of = async (t) => (await rpc('list_jobs', { p_token: t })).jobs.find((x) => x.id === j).loans;

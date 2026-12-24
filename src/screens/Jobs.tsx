@@ -23,11 +23,11 @@ const Check = ({ on, label, onPress, small }: { on: boolean; label: string; onPr
     </Pressable>
   );
 };
-const Star = ({ on, title, onPress }: { on: boolean; title: string; onPress: () => void }) => (
+const Star = ({ on, title, onPress, view }: { on: boolean; title: string; onPress: () => void; view?: boolean }) => view ? (on ? <View accessible accessibilityLabel="Чухал" style={s.icon}><Icon name="star" size={22} color={c.main} fill /></View> : null) : (
   <Pressable accessibilityRole="button" accessibilityLabel={`${title}, чухал`} accessibilityState={{ selected: on }} onPress={onPress} style={s.icon}><Icon name="star" size={22} color={on ? c.main : c.edge} fill={on} /></Pressable>
 );
 
-// Ажлын жагсаалт. Бүх ажилтан харж, нэмж, засна.
+// Ажлын жагсаалт. Админ нэмж, засна. Ажилтан харж, ажил ба алхмыг дууссан гэж тэмдэглэнэ (сервер талдаа шалгана).
 export function Jobs({ token, me, version, onDone, onError, onIssue }: P) {
   const wide = useWide();
   const [rows, setRows] = useState<Job[] | null>(null);
@@ -41,6 +41,7 @@ export function Jobs({ token, me, version, onDone, onError, onIssue }: P) {
   const [adding, setAdding] = useState(false);
   const seq = useRef(0);
   const done = view === 'done';
+  const admin = me.role === 'admin';
 
   const load = useCallback(async () => {
     const n = ++seq.current;
@@ -83,7 +84,7 @@ export function Jobs({ token, me, version, onDone, onError, onIssue }: P) {
   const cur = all.find((j) => j.id === sel);
   const n = (v: V) => (rows && !done ? ` ${all.filter((j) => inView(j, v)).length}` : '');
   const views: { key: V; label: string }[] = [{ key: 'plan', label: `Төлөвлөсөн${n('plan')}` }, { key: 'mine', label: `Надад оноосон${n('mine')}` }, { key: 'star', label: `Чухал${n('star')}` }, { key: 'done', label: 'Дууссан' }];
-  const nothing = t ? 'Хайлтад тохирох ажил алга.' : { plan: 'Төлөвлөсөн ажил алга. Дээрх мөрөнд нэрийг нь бичиж нэмнэ үү.', mine: 'Танд оноосон ажил алга.', star: 'Чухал гэж тэмдэглэсэн ажил алга.', done: 'Дууссан ажил алга.' }[view];
+  const nothing = t ? 'Хайлтад тохирох ажил алга.' : { plan: admin ? 'Төлөвлөсөн ажил алга. Дээрх мөрөнд нэрийг нь бичиж нэмнэ үү.' : 'Төлөвлөсөн ажил алга.', mine: 'Танд оноосон ажил алга.', star: 'Чухал гэж тэмдэглэсэн ажил алга.', done: 'Дууссан ажил алга.' }[view];
 
   const detail = cur ? (
     <Detail key={cur.id} job={cur} people={people} me={me} onPatch={(p) => patch(cur, p)} onToggle={() => toggle(cur)} onDelete={() => remove(cur)} onIssue={() => onIssue(cur)}
@@ -107,7 +108,7 @@ export function Jobs({ token, me, version, onDone, onError, onIssue }: P) {
           </View>
           {wide ? <><Text numberOfLines={1} style={[s.sub, { width: 150 }]}>{j.assignee ?? ''}</Text><Text style={{ width: 96, fontSize: 15, fontWeight: '600', color: late ? c.bad : c.ink }}>{j.day ? fmtDay(j.day) : ''}</Text></> : null}
         </Pressable>
-        <Star on={j.starred} title={j.title} onPress={() => patch(j, { starred: !j.starred })} />
+        <Star view={!admin} on={j.starred} title={j.title} onPress={() => patch(j, { starred: !j.starred })} />
       </View>
     );
   };
@@ -117,7 +118,7 @@ export function Jobs({ token, me, version, onDone, onError, onIssue }: P) {
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={[{ paddingHorizontal: 16, paddingBottom: 14 }, !wide && { backgroundColor: c.main }]}><Search onMain={!wide} label="Ажил, тэмдэглэл, хүн" value={q} onChange={setQ} /></View>
         <View style={{ paddingTop: wide ? 0 : 12, paddingBottom: 8 }}><Chips items={views} value={view} onChange={setView} /></View>
-        {done ? null : (
+        {done || !admin ? null : (
           <View style={[s.row, { marginHorizontal: 16, marginBottom: 8, paddingLeft: 12, gap: 8, borderWidth: 1, borderColor: c.edge, borderRadius: 12, minHeight: 50 }]}>
             <Icon name="plus" color={c.main} />
             <TextInput accessibilityLabel="Ажил нэмэх" placeholder="Ажил нэмэх" placeholderTextColor="#6C7078" value={title} onChangeText={setTitle} onSubmitEditing={add} submitBehavior="submit" returnKeyType="done" maxLength={120} style={s.searchI} />
@@ -167,6 +168,7 @@ function Detail({ job: j, people, me, onPatch, onToggle, onDelete, onIssue, onAd
   // Нэрийг хоосон болговол хадгалахгүй, хуучин нэр нь үлдэнэ.
   const name = useDraft(j.title, (v) => { if (v.trim()) onPatch({ title: v.trim() }); });
   const note = useDraft(j.note, (v) => onPatch({ note: v }));
+  const admin = me.role === 'admin';
   const [step, setStep] = useState('');
   const [edit, setEdit] = useState<'' | 'day' | 'who'>('');
   const [sure, setSure] = useState(false);
@@ -180,18 +182,19 @@ function Detail({ job: j, people, me, onPatch, onToggle, onDelete, onIssue, onAd
     busy.current = false;
   };
   const line = (key: 'day' | 'who', icon: 'calendar' | 'person', label: string, value: string, bad?: boolean) => (
-    <Pressable accessibilityRole="button" aria-expanded={edit === key} accessibilityLabel={`${label}: ${value || 'сонгоогүй'}`} onPress={() => setEdit(edit === key ? '' : key)} style={[s.row, { minHeight: 52 }]}>
+    <Pressable disabled={!admin} accessibilityRole={admin ? 'button' : undefined} aria-expanded={admin ? edit === key : undefined} accessibilityLabel={`${label}: ${value || 'сонгоогүй'}`} onPress={() => setEdit(edit === key ? '' : key)} style={[s.row, { minHeight: 52 }]}>
       <Icon name={icon} size={22} color={bad ? c.bad : value ? c.main : c.sub} />
-      <View style={{ flex: 1, minWidth: 0 }}><Text style={s.sub}>{label}</Text><Text style={[s.name, { color: bad ? c.bad : value ? c.ink : c.sub }]}>{value || 'Сонгох'}</Text></View>
-      <Icon name={edit === key ? 'up' : 'down'} size={20} color={c.sub} />
+      <View style={{ flex: 1, minWidth: 0 }}><Text style={s.sub}>{label}</Text><Text style={[s.name, { color: bad ? c.bad : value ? c.ink : c.sub }]}>{value || (admin ? 'Сонгох' : 'Тодорхойгүй')}</Text></View>
+      {admin ? <Icon name={edit === key ? 'up' : 'down'} size={20} color={c.sub} /> : null}
     </Pressable>
   );
   return (
     <>
       <View style={[s.row, { gap: 4 }]}>
         <Check on={!!j.done_at} label="Ажил дууссан" onPress={onToggle} />
-        <TextInput accessibilityLabel="Ажлын нэр" {...name} maxLength={120} style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 19, fontWeight: '700', color: c.ink, paddingHorizontal: 6 }} />
-        <Star on={j.starred} title={j.title} onPress={() => onPatch({ starred: !j.starred })} />
+        {admin ? <TextInput accessibilityLabel="Ажлын нэр" {...name} maxLength={120} style={{ flex: 1, minWidth: 0, minHeight: 44, fontSize: 19, fontWeight: '700', color: c.ink, paddingHorizontal: 6 }} />
+          : <Text style={{ flex: 1, minWidth: 0, fontSize: 19, lineHeight: 25, fontWeight: '700', color: c.ink, paddingHorizontal: 6 }}>{j.title}</Text>}
+        <Star view={!admin} on={j.starred} title={j.title} onPress={() => onPatch({ starred: !j.starred })} />
       </View>
       {j.done_at ? <Tag tone="ok" text={`Дууссан ${fmtDate(j.done_at)}${j.done_by ? `, ${j.done_by}` : ''}`} /> : null}
       <View>
@@ -199,14 +202,14 @@ function Detail({ job: j, people, me, onPatch, onToggle, onDelete, onIssue, onAd
           <View key={x.id} style={[s.row, { gap: 4, minHeight: 46, borderBottomWidth: 1, borderColor: c.line }]}>
             <Check small on={x.done} label={x.title} onPress={() => onStep(x)} />
             <Text style={[{ flex: 1, minWidth: 0, fontSize: 16, lineHeight: 21, color: c.ink }, x.done && { color: c.sub, textDecorationLine: 'line-through' }]}>{x.title}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${x.title} алхмыг хасах`} onPress={() => onDelStep(x)} style={s.icon}><Icon name="close" size={18} color={c.sub} /></Pressable>
+            {admin ? <Pressable accessibilityRole="button" accessibilityLabel={`${x.title} алхмыг хасах`} onPress={() => onDelStep(x)} style={s.icon}><Icon name="close" size={18} color={c.sub} /></Pressable> : null}
           </View>
         ))}
-        <View style={[s.row, { gap: 4 }]}>
+        {admin ? <View style={[s.row, { gap: 4 }]}>
           <View style={s.icon}><Icon name="plus" size={20} color={c.main} /></View>
           <TextInput accessibilityLabel="Алхам нэмэх" placeholder="Алхам нэмэх" placeholderTextColor="#6C7078" value={step} onChangeText={setStep} onSubmitEditing={addStep} submitBehavior="submit" maxLength={200} style={s.searchI} />
           {step.trim() ? <Pressable accessibilityRole="button" accessibilityLabel="Алхмыг нэмэх" onPress={addStep} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 }}><Text style={{ fontSize: 15, fontWeight: '700', color: c.main }}>Нэмэх</Text></Pressable> : null}
-        </View>
+        </View> : null}
       </View>
       <View style={[s.card, { paddingVertical: 4 }]}>
         {line('day', 'calendar', late ? `${daysLate(j.day!)} хоног хэтэрсэн` : 'Өдөр', j.day ? fmtDay(j.day) : '', late)}
@@ -215,7 +218,8 @@ function Detail({ job: j, people, me, onPatch, onToggle, onDelete, onIssue, onAd
         {line('who', 'person', 'Хариуцагч', j.assignee ?? '')}
         {edit === 'who' ? <View style={{ gap: 8, paddingBottom: 10 }}><PersonPick label="Хэнд оноох вэ?" people={people.filter((m) => m.id !== j.assignee_id)} value="" onChange={(id) => { onPatch({ assignee_id: id }); setEdit(''); }} />{j.assignee_id ? <Btn kind="soft" title="Хариуцагчийг арилгах" onPress={() => { onPatch({ assignee_id: null }); setEdit(''); }} /> : null}</View> : null}
       </View>
-      <Field label="Тэмдэглэл" placeholder="Дэлгэцийн хэмжээ, тоо, байршил" multiline {...note} maxLength={4000} />
+      {admin ? <Field label="Тэмдэглэл" placeholder="Дэлгэцийн хэмжээ, тоо, байршил" multiline {...note} maxLength={4000} />
+        : j.note ? <View style={{ gap: 6 }}><Text style={s.label}>Тэмдэглэл</Text><Text selectable style={{ fontSize: 16, lineHeight: 23, color: c.ink }}>{j.note}</Text></View> : null}
       {j.loans.length || (me.can_issue && !j.done_at) ? (
         <View style={{ gap: 10 }}>
           <Text style={s.label}>Гарсан төхөөрөмж</Text>
@@ -231,7 +235,7 @@ function Detail({ job: j, people, me, onPatch, onToggle, onDelete, onIssue, onAd
       ) : null}
       <View style={{ gap: 10, borderTopWidth: 1, borderColor: c.line, paddingTop: 12 }}>
         <Text style={s.sub}>{j.created_by} {fmtDate(j.created_at)}-д нэмсэн</Text>
-        {me.role === 'admin' || j.created_by_id === me.id ? sure ? <>
+        {admin ? sure ? <>
           <Text style={s.sub}>Алхам, тэмдэглэл нь хамт устаж, буцаах боломжгүй. Төхөөрөмжийн түүх үлдэнэ.</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Btn kind="soft" title="Болих" onPress={() => setSure(false)} /></View><View style={{ flex: 1 }}><Btn kind="bad" title="Устгах" onPress={onDelete} /></View></View>
         </> : <Btn kind="bad" title="Ажлыг устгах" onPress={() => setSure(true)} /> : null}

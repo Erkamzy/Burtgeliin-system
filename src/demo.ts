@@ -103,6 +103,7 @@ export async function demoRpc(fn: string, a: any): Promise<unknown> {
     }
     case 'save_job': {
       const { id, done, ...p } = a.p;
+      if (!admin && (!id || Object.keys(p).length)) fail('Ажлыг зөвхөн админ нэмж, засна');
       if ((!id || 'title' in p) && !p.title?.trim()) fail('Ажлын нэрээ бичнэ үү');
       if (!id) return addJob(p.title, null, { ...p, created_by_id: me.id }).id;
       const j = jobs.find((x) => x.id === id) ?? fail('Ажил олдсонгүй');
@@ -112,17 +113,19 @@ export async function demoRpc(fn: string, a: any): Promise<unknown> {
     case 'delete_job': {
       const i = jobs.findIndex((x) => x.id === a.p_job);
       if (i < 0) fail('Ажил олдсонгүй');
-      if (!admin && jobs[i].created_by_id !== me.id) fail('Ажлыг зөвхөн админ эсвэл нэмсэн хүн нь устгана');
+      if (!admin) fail('Ажлыг зөвхөн админ устгана');
       jobs.splice(i, 1);
       return null;
     }
     case 'save_step': {
+      if (!admin && (!a.p.id || 'title' in a.p)) fail('Алхмыг зөвхөн админ нэмж, засна');
       if (a.p.id) { for (const j of jobs) for (const x of j.steps) if (x.id === a.p.id) Object.assign(x, a.p); return a.p.id; }
       const x = { id: uid(), title: a.p.title, done: false };
       (jobs.find((j) => j.id === a.p.job_id) ?? fail('Ажил олдсонгүй')).steps.push(x);
       return x.id;
     }
     case 'delete_step':
+      if (!admin) fail('Алхмыг зөвхөн админ хасна');
       for (const j of jobs) j.steps = j.steps.filter((x) => x.id !== a.p_step);
       return null;
     case 'save_equipment': {
