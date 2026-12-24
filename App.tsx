@@ -4,14 +4,15 @@ import { ActivityIndicator, AppState, Pressable, Text, View, useWindowDimensions
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { api, isDemo, store } from './src/api';
 import { Admin } from './src/screens/Admin';
+import { Jobs } from './src/screens/Jobs';
 import { Loans } from './src/screens/Loans';
 import { Login } from './src/screens/Login';
 import { Take } from './src/screens/Take';
-import type { Snapshot } from './src/types';
+import type { Job, Snapshot } from './src/types';
 import { Icon } from './src/icons';
 import { Avatar, Btn, Err, Sheet, c, s, useWide } from './src/ui';
 
-type Tab = 'take' | 'out' | 'admin';
+type Tab = 'jobs' | 'take' | 'out' | 'admin';
 
 function Main() {
   const wide = useWide();
@@ -22,6 +23,7 @@ function Main() {
   const [version, setVersion] = useState(0);
   const [toast, setToast] = useState('');
   const [err, setErr] = useState('');
+  const [forJob, setForJob] = useState<Job | null>(null); // Ажлаас шууд төхөөрөмж гаргахад
   const [menu, setMenu] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -37,7 +39,7 @@ function Main() {
   // Апп руу буцаж ороход бусдын хийсэн өөрчлөлтийг татна.
   useEffect(() => { const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refresh(); }); return () => sub.remove(); }, [refresh]);
   const done = (m: string) => { setToast(m); clearTimeout(timer.current); timer.current = setTimeout(() => setToast(''), 3500); refresh(); };
-  const go = (t: Tab) => { setTab(t); refresh(); };
+  const go = (t: Tab, job: Job | null = null) => { setForJob(job); setTab(t); refresh(); };
 
   if (token === undefined) return <ActivityIndicator style={{ flex: 1 }} color={c.main} />;
   if (!token) return <Login onDone={async (t) => { if (!isDemo) await store.set('token', t); setToken(t); }} />;
@@ -45,7 +47,8 @@ function Main() {
 
   const { me } = snap;
   // Нярав гаргалтаас, бусад админ гадуур байгаагаас эхэлнэ. Ажилтанд зөвхөн өөрийн хариуцсан зүйл байна.
-  const tabs: { key: Tab; label: string; title: string }[] = me.role !== 'admin' ? [{ key: 'out', label: 'Миний хариуцсан', title: 'Миний хариуцсан' }] : [
+  const tabs: { key: Tab; label: string; title: string }[] = me.role !== 'admin' ? [{ key: 'jobs', label: 'Ажлууд', title: 'Ажлууд' }, { key: 'out', label: 'Миний хариуцсан', title: 'Миний хариуцсан' }] : [
+    { key: 'jobs', label: 'Ажлууд', title: 'Ажлууд' },
     { key: 'take', label: me.can_issue ? 'Гаргах' : 'Агуулах', title: me.can_issue ? 'Тоног төхөөрөмж гаргах' : 'Агуулах' },
     { key: 'out', label: 'Гадуур', title: 'Гадуур байгаа' },
     { key: 'admin', label: 'Админ', title: 'Админ' },
@@ -57,7 +60,8 @@ function Main() {
   const body = (
     <View style={{ flex: 1, minWidth: 0 }}>
       {err ? <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}><Err text={err} /></View> : null}
-      {cur.key === 'take' ? <Take token={token} snap={snap} onDone={done} /> : null}
+      {cur.key === 'jobs' ? <Jobs token={token} me={me} version={version} onDone={done} onError={onError} onIssue={(j) => go('take', j)} /> : null}
+      {cur.key === 'take' ? <Take key={forJob?.id ?? ''} token={token} snap={snap} job={forJob} onDone={done} /> : null}
       {cur.key === 'out' ? <Loans token={token} me={me} people={snap.members ?? []} version={version} onDone={done} onError={onError} /> : null}
       {cur.key === 'admin' ? <Admin token={token} snap={snap} onDone={done} /> : null}
       {toast ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: 'absolute', left: 16, right: 16, bottom: 12, backgroundColor: c.ink, borderRadius: 10, padding: 14 }}><Text style={{ color: '#fff', fontSize: 15 }}>{toast}</Text></View> : null}

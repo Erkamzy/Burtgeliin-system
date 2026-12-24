@@ -1,7 +1,7 @@
 // Сервергүй үзүүлэнгийн горим. Өгөгдөл санах ойд байх тул хуудсыг дахин ачаалахад анхны байдалдаа орно.
 // Жинхэнэ дүрэм нь supabase/migrations дотор байгаа.
 import data from './demo-data.json';
-import type { Equipment, Loan, Member } from './types';
+import type { Equipment, Job, Loan, Member } from './types';
 import { free, isLate, plusDays } from './types';
 
 const fixed = ['Тээврийн хэрэгсэл', 'Хяналтын систем', 'Тавилга эд хогшил', 'Засварын багаж', 'Сэлбэг', 'ЛЕД засварын сэлбэг', 'Үл хөдлөх, аж ахуйн хэрэгсэл', 'Программ хангамж'];
@@ -16,19 +16,35 @@ const members: M[] = [
   { id: uid(), name: 'Ажилтан 2 (жишээ)', role: 'user', active: true, pin: '1234' },
   { id: uid(), name: 'Захирал (жишээ)', role: 'admin', active: true, can_issue: false, pin: '1234' },
 ];
-const loans: Loan[] = [];
+const loans: (Loan & { job_id?: string })[] = [];
+type J = Omit<Job, 'loans' | 'assignee' | 'created_by'>;
+const jobs: J[] = [];
 const fail = (m: string): never => { throw new Error(m); };
 const day = 864e5;
 
-function add(e: Equipment, m: { id: string; name: string }, qty: number, event: string, taken: number, returned?: number, due: string | null = null, custody = false) {
+function add(e: Equipment, m: { id: string; name: string }, qty: number, event: string, taken: number, returned?: number, due: string | null = null, custody = false, job_id?: string) {
   loans.push({ id: uid(), equipment_id: e.id, code: e.code, name: e.name, unit: e.unit, member_id: m.id, member: m.name, qty, event,
-    taken_at: new Date(taken).toISOString(), returned_at: returned ? new Date(returned).toISOString() : null, broken_qty: 0, returned_by: returned ? members[0].name : null, due_on: due, custody, issued_by: members[0].name });
+    taken_at: new Date(taken).toISOString(), returned_at: returned ? new Date(returned).toISOString() : null, broken_qty: 0, returned_by: returned ? members[0].name : null, due_on: due, custody, issued_by: members[0].name, job_id });
 }
 const at = (c: string) => eqs.find((e) => e.code === c)!;
 add(at('LED-001'), members[1], 120, 'Жишээ арга хэмжээ', Date.now() - 9 * day, Date.now() - 7 * day, plusDays(-7));
 add(at('LED-023'), members[2], 12, 'Шинэ жилийн арга хэмжээ', Date.now() - 4 * day, undefined, plusDays(-2));
 add(at('LED-031'), members[1], 1, 'Нээлтийн ажиллагаа', Date.now() - day, undefined, plusDays(1));
 add(at('LED-148'), members[1], 1, '', Date.now() - 20 * day, undefined, null, true);
+
+const addJob = (title: string, n: number | null, x: Partial<J> = {}) => {
+  const j: J = { id: uid(), title, day: n === null ? null : plusDays(n), note: '', starred: false, assignee_id: null, done_at: null, done_by: null, created_at: new Date().toISOString(), created_by_id: members[0].id, steps: [], ...x };
+  jobs.push(j);
+  return j;
+};
+const steps = (...t: string[]) => t.map((title, i) => ({ id: uid(), title, done: i === 0 }));
+addJob('Номын баяр (жишээ)', -3, { assignee_id: members[1].id, note: '6x3 нэг дэлгэц' });
+const party = addJob('Шинэ жилийн арга хэмжээ (жишээ)', 1, { starred: true, assignee_id: members[2].id, note: '4.5x3 хоёр ширхэг\nҮлдсэн нь арк', steps: steps('Байршил үзэх', 'Дэлгэц угсрах', 'Буулгах') });
+addJob('Хурлын танхим (жишээ)', 1, { assignee_id: members[1].id });
+addJob('Тайзны дэлгэц (жишээ)', 5);
+addJob('Гадна самбарын үзлэг (жишээ)', null);
+addJob('Нээлтийн ажиллагаа (жишээ)', -6, { done_at: new Date(Date.now() - 5 * day).toISOString(), done_by: members[1].name });
+loans[1].job_id = party.id;
 
 const recount = () => eqs.forEach((e) => { e.out = loans.filter((l) => l.equipment_id === e.id && !l.returned_at).reduce((s, l) => s + l.qty, 0); });
 recount();
@@ -55,7 +71,7 @@ export async function demoRpc(fn: string, a: any): Promise<unknown> {
       if (!a.p_custody && !String(a.p_event ?? '').trim()) fail('Ажлын нэрээ бичнэ үү');
       const to = members.find((m) => m.id === a.p_member) ?? fail('Хариуцах хүнээ сонгоно уу');
       for (const i of a.p_items) { const e = eqs.find((x) => x.id === i.id)!; if (i.qty > free(e)) fail(`${e.name} үлдэгдэл хүрэлцэхгүй байна`); }
-      for (const i of a.p_items) add(eqs.find((x) => x.id === i.id)!, to, i.qty, a.p_event, Date.now(), undefined, a.p_custody ? null : a.p_due, a.p_custody);
+      for (const i of a.p_items) add(eqs.find((x) => x.id === i.id)!, to, i.qty, a.p_event, Date.now(), undefined, a.p_custody ? null : a.p_due, a.p_custody, a.p_custody ? undefined : a.p_job);
       recount();
       return a.p_items.length;
     }
@@ -78,6 +94,37 @@ export async function demoRpc(fn: string, a: any): Promise<unknown> {
       recount();
       return null;
     }
+    case 'list_jobs': {
+      const name = (id: string | null) => members.find((m) => m.id === id)?.name ?? null;
+      const rows = jobs.filter((j) => !!j.done_at === !!a.p_done).map((j) => ({ ...j, assignee: name(j.assignee_id), created_by: name(j.created_by_id),
+        loans: loans.filter((l) => l.job_id === j.id && (admin || l.member_id === me.id)).map((l) => ({ id: l.id, code: l.code, name: l.name, unit: l.unit, qty: l.qty, member: l.member, returned: !!l.returned_at })) }));
+      rows.sort((x, y) => (a.p_done ? y.done_at!.localeCompare(x.done_at!) : (x.day ?? '9').localeCompare(y.day ?? '9')));
+      return JSON.parse(JSON.stringify({ people: members.filter((m) => m.active).map(pub), jobs: rows }));
+    }
+    case 'save_job': {
+      const { id, done, ...p } = a.p;
+      if ((!id || 'title' in p) && !p.title?.trim()) fail('Ажлын нэрээ бичнэ үү');
+      if (!id) return addJob(p.title, null, { ...p, created_by_id: me.id }).id;
+      const j = jobs.find((x) => x.id === id) ?? fail('Ажил олдсонгүй');
+      Object.assign(j, p, done === undefined ? null : { done_at: done ? new Date().toISOString() : null, done_by: done ? me.name : null });
+      return id;
+    }
+    case 'delete_job': {
+      const i = jobs.findIndex((x) => x.id === a.p_job);
+      if (i < 0) fail('Ажил олдсонгүй');
+      if (!admin && jobs[i].created_by_id !== me.id) fail('Ажлыг зөвхөн админ эсвэл нэмсэн хүн нь устгана');
+      jobs.splice(i, 1);
+      return null;
+    }
+    case 'save_step': {
+      if (a.p.id) { for (const j of jobs) for (const x of j.steps) if (x.id === a.p.id) Object.assign(x, a.p); return a.p.id; }
+      const x = { id: uid(), title: a.p.title, done: false };
+      (jobs.find((j) => j.id === a.p.job_id) ?? fail('Ажил олдсонгүй')).steps.push(x);
+      return x.id;
+    }
+    case 'delete_step':
+      for (const j of jobs) j.steps = j.steps.filter((x) => x.id !== a.p_step);
+      return null;
     case 'save_equipment': {
       if (!admin) fail('Энэ үйлдлийг зөвхөн админ хийнэ');
       const e = eqs.find((x) => x.id === a.p.id);

@@ -3,7 +3,7 @@ import { FlatList, Image, Pressable, ScrollView, Switch, Text, View, useWindowDi
 import { api } from '../api';
 import { Icon } from '../icons';
 import { byCode, byGroup, src } from '../photos';
-import { free, kinds, type Equipment, type Kind, type Loan, type Snapshot } from '../types';
+import { daysLate, free, kinds, type Equipment, type Job, type Kind, type Loan, type Snapshot } from '../types';
 import { Btn, Chips, DatePick, Due, Empty, Err, Field, PersonPick, Photo, Search, Sheet, Stepper, c, fmt, fmtDate, fmtDay, s, useWide } from '../ui';
 
 // Дэлгэц сонгоход дараалан санал болгох бүлгүүд. Алхам нэмэх, хасах бол эндээс засна.
@@ -15,8 +15,11 @@ const steps = [
   { grp: 'Кабель', ask: 'Ямар кабель авах вэ?' },
 ];
 
+// Өнгөрсөн өдрийг буцаах өдөр болгож болохгүй тул хоосон үлдээнэ.
+const dueOf = (j: Job) => (j.day && daysLate(j.day) <= 0 ? j.day : '');
+
 // Агуулахын үлдэгдэл. Нярав эндээс сонгож гаргана, бусад админ зөвхөн харна.
-export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; onDone: (msg: string) => void }) {
+export function Take({ token, snap, job: from, onDone }: { token: string; snap: Snapshot; job?: Job | null; onDone: (msg: string) => void }) {
   const wide = useWide();
   const tight = useWindowDimensions().width < 1240;
   const issuer = !!snap.me.can_issue;
@@ -26,14 +29,25 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
   const [cart, setCart] = useState<Record<string, number>>({});
   const [open, setOpen] = useState(false);
   const [info, setInfo] = useState<Equipment | null>(null);
-  const [who, setWho] = useState('');
-  const [event, setEvent] = useState('');
-  const [due, setDue] = useState('');
+  const [who, setWho] = useState(from?.assignee_id ?? '');
+  const [event, setEvent] = useState(from?.title ?? '');
+  const [due, setDue] = useState(from ? dueOf(from) : '');
+  const [job, setJob] = useState(from?.id ?? '');
+  const [jobs, setJobs] = useState<Job[]>(from ? [from] : []);
   const [custody, setCustody] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(-1); // -1 = санал болгох цонх хаалттай
   const [asked, setAsked] = useState(false);
+
+  // Жагсаалт ирэхгүй бол ажлын нэрийг гараар бичиж болно.
+  useEffect(() => { if (issuer) api.jobs(token, false).then((r) => setJobs(r.jobs)).catch(() => {}); }, [token, issuer, snap]);
+  // Дахин дарвал холбоосыг салгана.
+  const pickJob = (id: string) => {
+    if (id === job) { setJob(''); setEvent(''); return; }
+    const j = jobs.find((x) => x.id === id)!;
+    setJob(id); setEvent(j.title); setDue(dueOf(j)); if (j.assignee_id) setWho(j.assignee_id);
+  };
 
   const all = useMemo(() => snap.equipment.filter((e) => e.active), [snap]);
   const ofKind = useMemo(() => all.filter((e) => e.kind === kind), [all, kind]);
@@ -56,9 +70,9 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
   const go = async () => {
     setBusy(true); setErr('');
     try {
-      const n = await api.issue(token, picked.map((e) => ({ id: e.id, qty: cart[e.id] })), who, event.trim(), custody ? null : due, custody);
+      const n = await api.issue(token, picked.map((e) => ({ id: e.id, qty: cart[e.id] })), who, event.trim(), custody ? null : due, custody, custody ? undefined : job);
       const name = people.find((m) => m.id === who)?.name;
-      setCart({}); setOpen(false); setEvent(''); setWho(''); setDue(''); setCustody(false); setAsked(false);
+      setCart({}); setOpen(false); setEvent(''); setJob(''); setWho(''); setDue(''); setCustody(false); setAsked(false);
       onDone(`${n} төрлийн төхөөрөмжийг ${name} хариуцлаа`);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
@@ -84,9 +98,10 @@ export function Take({ token, snap, onDone }: { token: string; snap: Snapshot; o
         ))}
       </View>
       {screens.length && plan.length ? <Btn kind="soft" title="Дэлгэцийн дагалдах зүйлс сонгох" onPress={() => { setOpen(false); setStep(0); }} /> : null}
+      {!custody && jobs.length ? <View style={{ gap: 6 }}><Text style={s.label}>Аль ажилд гарах вэ?</Text><Chips wrap items={jobs.map((j) => ({ key: j.id, label: j.day ? `${j.title} · ${fmtDay(j.day).slice(5)}` : j.title }))} value={job} onChange={pickJob} /></View> : null}
       <PersonPick key={who ? 'set' : 'none'} label="Хариуцах хүн" people={people} value={who} onChange={setWho} />
       <Field label={custody ? 'Тайлбар (заавал биш)' : 'Ажлын нэр'} value={event} onChangeText={setEvent} maxLength={120} />
-      {custody ? null : <DatePick label="Ажил дуусаж, буцаах өдөр" value={due} onChange={setDue} />}
+      {custody ? null : <DatePick key={job} label="Ажил дуусаж, буцаах өдөр" value={due} onChange={setDue} />}
       <View style={[s.row, { minHeight: 48 }]}>
         <View style={{ flex: 1 }}><Text style={s.label}>Байнга хариуцуулах</Text><Text style={s.sub}>Хуваарилсан багажид. Буцаах өдөргүй.</Text></View>
         <Switch accessibilityLabel="Байнга хариуцуулах" value={custody} onValueChange={setCustody} trackColor={{ true: c.main, false: '#9AA6B1' }} />

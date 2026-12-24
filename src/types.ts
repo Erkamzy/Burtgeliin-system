@@ -15,6 +15,15 @@ export type Loan = {
   due_on: string | null; custody: boolean; issued_by: string | null;
   moved_from?: string | null; // өмнө нь буруу бүртгэгдсэн хүн, зөвхөн админд ирнэ
 };
+export type Step = { id: string; title: string; done: boolean };
+export type JobLoan = { id: string; code: string; name: string; unit: string; qty: number; member: string; returned: boolean };
+// day: ажлын өдөр (YYYY-MM-DD). loans: энэ ажилд гаргасан төхөөрөмж, ажилтанд зөвхөн өөрийнх нь ирнэ.
+export type Job = {
+  id: string; title: string; day: string | null; note: string; starred: boolean;
+  assignee_id: string | null; assignee: string | null; done_at: string | null; done_by: string | null;
+  created_at: string; created_by_id: string; created_by: string; steps: Step[]; loans: JobLoan[];
+};
+export type JobPatch = Partial<Pick<Job, 'title' | 'day' | 'note' | 'starred' | 'assignee_id'>>;
 export type Snapshot = { me: Member; overdue: number; equipment: Equipment[]; members: Member[] | null };
 export const free = (e: Equipment) => Math.max(0, e.total - e.broken - e.out);
 

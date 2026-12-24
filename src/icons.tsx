@@ -17,11 +17,14 @@ const paths = {
   out: 'M4 9l8-4 8 4M4 9v8l8 4 8-4V9M12 13V3M8.5 6.5L12 3l3.5 3.5',
   person: 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c.8-4 4-6 8-6s7.2 2 8 6',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  jobs: 'M5 5h14v15H5zM9 3v4M15 3v4M8.5 13.5l2.5 2.5 4.5-5',
+  star: 'M12 4l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z',
+  calendar: 'M4 6h16v14H4zM4 10.5h16M8 3.5V7M16 3.5V7',
 } as const;
 export type IconName = keyof typeof paths;
 
-export const Icon = ({ name, size = 24, color }: { name: IconName; size?: number; color: string }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+export const Icon = ({ name, size = 24, color, fill }: { name: IconName; size?: number; color: string; fill?: boolean }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? color : 'none'} stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
     <Path d={paths[name]} />
   </Svg>
 );

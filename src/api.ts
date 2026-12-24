@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { demoRpc } from './demo';
-import type { Loan, Member, Snapshot } from './types';
+import type { Job, JobPatch, Loan, Member, Snapshot } from './types';
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY;
@@ -41,12 +41,17 @@ export const api = {
   logout: (t: string) => rpc<null>('logout', { p_token: t }),
   snapshot: (t: string) => rpc<Snapshot>('snapshot', { p_token: t }),
   loans: (t: string, open: boolean, mine: boolean) => rpc<Loan[]>('list_loans', { p_token: t, p_open: open, p_mine: mine }),
-  issue: (t: string, items: { id: string; qty: number }[], member: string, event: string, due: string | null, custody: boolean) =>
-    rpc<number>('issue', { p_token: t, p_items: items, p_member: member, p_event: event, p_due: due, p_custody: custody }),
+  issue: (t: string, items: { id: string; qty: number }[], member: string, event: string, due: string | null, custody: boolean, job?: string) =>
+    rpc<number>('issue', { p_token: t, p_items: items, p_member: member, p_event: event, p_due: due, p_custody: custody, ...(job ? { p_job: job } : null) }),
   setDue: (t: string, loans: string[], due: string) => rpc<number>('set_due', { p_token: t, p_loans: loans, p_due: due }),
   changeHolder: (t: string, loans: string[], member: string) => rpc<number>('change_holder', { p_token: t, p_loans: loans, p_member: member }),
   giveBack: (t: string, loan: string, qty: number, broken: number) =>
     rpc<null>('give_back', { p_token: t, p_loan: loan, p_qty: qty, p_broken: broken }),
+  jobs: (t: string, done: boolean) => rpc<{ people: Member[]; jobs: Job[] }>('list_jobs', { p_token: t, p_done: done }),
+  saveJob: (t: string, p: JobPatch & { id?: string; done?: boolean }) => rpc<string>('save_job', { p_token: t, p }),
+  deleteJob: (t: string, job: string) => rpc<null>('delete_job', { p_token: t, p_job: job }),
+  saveStep: (t: string, p: { id?: string; job_id?: string; title?: string; done?: boolean }) => rpc<string>('save_step', { p_token: t, p }),
+  deleteStep: (t: string, step: string) => rpc<null>('delete_step', { p_token: t, p_step: step }),
   saveEquipment: (t: string, p: object) => rpc<string>('save_equipment', { p_token: t, p }),
   saveMember: (t: string, p: object) => rpc<string>('save_member', { p_token: t, p }),
 };
