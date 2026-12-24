@@ -58,7 +58,7 @@ function Main() {
     <View style={{ flex: 1, minWidth: 0 }}>
       {err ? <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}><Err text={err} /></View> : null}
       {cur.key === 'take' ? <Take token={token} snap={snap} onDone={done} /> : null}
-      {cur.key === 'out' ? <Loans token={token} me={me} version={version} onDone={done} onError={onError} /> : null}
+      {cur.key === 'out' ? <Loans token={token} me={me} people={snap.members ?? []} version={version} onDone={done} onError={onError} /> : null}
       {cur.key === 'admin' ? <Admin token={token} snap={snap} onDone={done} /> : null}
       {toast ? <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: 'absolute', left: 16, right: 16, bottom: 12, backgroundColor: c.ink, borderRadius: 10, padding: 14 }}><Text style={{ color: '#fff', fontSize: 15 }}>{toast}</Text></View> : null}
     </View>

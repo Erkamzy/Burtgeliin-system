@@ -13,6 +13,7 @@ export type Loan = {
   member_id: string; member: string; qty: number; event: string;
   taken_at: string; returned_at: string | null; broken_qty: number; returned_by: string | null;
   due_on: string | null; custody: boolean; issued_by: string | null;
+  moved_from?: string | null; // өмнө нь буруу бүртгэгдсэн хүн, зөвхөн админд ирнэ
 };
 export type Snapshot = { me: Member; overdue: number; equipment: Equipment[]; members: Member[] | null };
 export const free = (e: Equipment) => Math.max(0, e.total - e.broken - e.out);

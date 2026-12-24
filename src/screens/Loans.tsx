@@ -2,14 +2,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, SectionList, Text, View } from 'react-native';
 import { api } from '../api';
 import { daysLate, isLate, type Loan, type Member } from '../types';
-import { Btn, Chips, DatePick, Due, Empty, Err, Photo, Search, Sheet, Stepper, Tag, c, fmt, fmtDate, fmtDay, s, useWide } from '../ui';
+import { Btn, Chips, DatePick, Due, Empty, Err, PersonPick, Photo, Search, Sheet, Stepper, Tag, c, fmt, fmtDate, fmtDay, s, useWide } from '../ui';
 import { Icon } from '../icons';
 
-type P = { token: string; me: Member; version: number; onDone: (msg: string) => void; onError: (e: Error) => void };
+type P = { token: string; me: Member; people: Member[]; version: number; onDone: (msg: string) => void; onError: (e: Error) => void };
 type F = 'open' | 'late' | 'custody' | 'all';
 
 // Админд бүх гаралт, ажилтанд зөвхөн өөрийнх нь хариуцсан зүйл харагдана (сервер талдаа шүүнэ).
-export function Loans({ token, me, version, onDone, onError }: P) {
+export function Loans({ token, me, people, version, onDone, onError }: P) {
   const wide = useWide();
   const mine = me.role !== 'admin';
   const issuer = !!me.can_issue;
@@ -20,6 +20,8 @@ export function Loans({ token, me, version, onDone, onError }: P) {
   const [sel, setSel] = useState<Loan | null>(null);
   const [many, setMany] = useState<Loan[] | null>(null);
   const [move, setMove] = useState<Loan[] | null>(null);
+  const [swap, setSwap] = useState<Loan[] | null>(null);
+  const [who, setWho] = useState('');
   const [day, setDay] = useState('');
   const [qty, setQty] = useState(0);
   const [broken, setBroken] = useState(0);
@@ -43,6 +45,10 @@ export function Loans({ token, me, version, onDone, onError }: P) {
     catch (e) { setMany(many!.slice(n)); load(); throw new Error(`${n} төрлийг авсан. Үлдсэн нь болсонгүй: ${(e as Error).message}`); }
   });
   const extend = () => run(async () => { await api.setDue(token, move!.map((l) => l.id), day); setMove(null); onDone(`Буцаах өдөр ${fmtDay(day)} боллоо`); });
+  const change = () => run(async () => {
+    const n = await api.changeHolder(token, swap!.map((l) => l.id), who);
+    setSwap(null); onDone(`${n} төрлийг ${people.find((m) => m.id === who)?.name} хариуцлаа`);
+  });
 
   const t = q.trim().toLowerCase();
   const list = (rows ?? []).filter((l) => (filter === 'late' ? isLate(l) : filter === 'custody' ? l.custody : true) && (!t || `${l.name} ${l.code} ${l.member} ${l.event}`.toLowerCase().includes(t)));
@@ -79,8 +85,9 @@ export function Loans({ token, me, version, onDone, onError }: P) {
             const out = all.filter((x) => !x.returned_at); const dated = out.filter((x) => !x.custody);
             return <>
               <GroupHead all={all} on={on} mine={mine} wide={wide} onPress={() => setShown((v) => ({ ...v, [key]: !on }))} />
-              {on && issuer && out.length ? <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 10, justifyContent: wide ? 'flex-end' : 'flex-start' }}>
+              {on && issuer && out.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingVertical: 10, justifyContent: wide ? 'flex-end' : 'flex-start' }}>
                 {dated.length ? <Btn kind="soft" title="Өдөр солих" onPress={() => { setErr(''); setDay(''); setMove(dated); }} /> : null}
+                <Btn kind="soft" title="Хүн солих" onPress={() => { setErr(''); setWho(''); setSwap(out); }} />
                 {out.length > 1 ? <Btn kind="soft" title="Бүгдийг авах" onPress={() => { setErr(''); setMany(out); }} /> : null}
               </View> : null}
             </>;
@@ -117,6 +124,12 @@ export function Loans({ token, me, version, onDone, onError }: P) {
         <Text style={s.sub}>Бүгд бүрэн бүтэн ирсэн бол батална уу. Эвдэрсэн эсвэл дутуу зүйлийг эхлээд тус тусад нь буцааж аваарай.</Text>
         {many?.map((l) => <View key={l.id} style={s.row}><Photo code={l.code} name={l.name} size={44} /><Text style={[s.name, { flex: 1 }]}>{l.name}</Text><Text style={s.name}>{fmt(l.qty)} {l.unit}</Text></View>)}
       </Sheet>
+      <Sheet open={!!swap} title="Хариуцагч солих" onClose={() => setSwap(null)} footer={<><Err text={err} /><Btn title="Хариуцагчийг солих" onPress={change} busy={busy} disabled={!who} /></>}>
+        {swap ? <>
+          <Text style={s.sub}>Одоо {swap[0].member} хариуцаж байна. Гадуур байгаа {swap.length} төрөл бүгд шинэ хүнд шилжинэ. Гарсан, буцаах өдөр хэвээр үлдэнэ.</Text>
+          <PersonPick key={who ? 'set' : 'none'} label="Шинэ хариуцагч" people={people.filter((m) => m.active && m.id !== swap[0].member_id)} value={who} onChange={setWho} />
+        </> : null}
+      </Sheet>
       <Sheet open={!!move} title="Буцаах өдөр солих" onClose={() => setMove(null)} footer={<><Err text={err} /><Btn title="Хадгалах" onPress={extend} busy={busy} disabled={!day} /></>}>
         {move ? <><Text style={s.sub}>{move[0].member}, {move.length} төрөл. {move[0].due_on ? `Одоогийн өдөр ${fmtDay(move[0].due_on)}.` : 'Одоо буцаах өдөргүй байна.'}</Text><DatePick label="Шинэ өдөр" value={day} onChange={setDay} /></> : null}
       </Sheet>
@@ -151,6 +164,7 @@ function GroupHead({ all, on, mine, wide, onPress }: { all: Loan[]; on: boolean;
       <View style={{ flex: wide ? 1 : undefined, minWidth: 0, gap: 4 }}>
         <Text style={{ fontSize: wide ? 24 : 22, lineHeight: 29, fontWeight: '800', color: l.event ? c.main : l.custody ? c.ink : c.out }}>{job}</Text>
         {mine ? null : <Text style={{ fontSize: 17, lineHeight: 23, fontWeight: '600', color: c.ink }}>{l.member}</Text>}
+        {!mine && l.moved_from ? <Text style={s.sub}>Өмнө нь {l.moved_from} дээр бүртгэгдсэн</Text> : null}
       </View>
       <View style={{ flexDirection: 'row', gap: 12 }}><When wide={wide} label="Гарсан" day={day} note={time} />{back}</View>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>

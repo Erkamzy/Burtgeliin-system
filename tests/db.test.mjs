@@ -110,6 +110,23 @@ test('overdue count, moving the date, permanent custody', async () => {
   assert.equal(c.due_on, null);
   await assert.rejects(rpc('set_due', { p_token: A, p_loans: [c.id], p_due: day(1) }), /олдсонгүй/);
 });
+test('changing the responsible person', async () => {
+  const mine = async (t) => (await rpc('list_loans', { p_token: t, p_open: true, p_mine: true })).map((l) => l.code);
+  await issue(A, 'LED-019', 2);
+  const l = (await rpc('list_loans', { p_token: B, p_open: true })).find((x) => x.code === 'LED-019');
+  for (const t of [B, D]) await assert.rejects(rpc('change_holder', { p_token: t, p_loans: [l.id], p_member: id['Сараа'] }), /зөвхөн нярав/);
+  await assert.rejects(rpc('change_holder', { p_token: A, p_loans: [l.id], p_member: null }), /хүнээ/);
+  await assert.rejects(rpc('change_holder', { p_token: A, p_loans: [l.id], p_member: id['Бат'] }), /олдсонгүй/);
+  assert.equal(await rpc('change_holder', { p_token: A, p_loans: [l.id], p_member: id['Сараа'] }), 1);
+  assert.deepEqual([(await mine(B)).includes('LED-019'), (await mine(C)).includes('LED-019')], [false, true]);
+  await rpc('give_back', { p_token: A, p_loan: l.id, p_qty: 1 });
+  const h = (await rpc('list_loans', { p_token: A })).filter((x) => x.code === 'LED-019');
+  assert.equal(h.length, 2);
+  assert.ok(h.every((x) => x.member === 'Сараа' && x.moved_from === 'Бат' && x.due_on === l.due_on && x.taken_at === l.taken_at));
+  assert.ok((await rpc('list_loans', { p_token: C })).every((x) => x.moved_from === null));
+  await rpc('give_back', { p_token: A, p_loan: l.id, p_qty: 1 });
+  await assert.rejects(rpc('change_holder', { p_token: A, p_loans: [l.id], p_member: id['Бат'] }), /олдсонгүй/);
+});
 test('two issues cannot take the last items at once', async () => {
   const r = await Promise.allSettled([1, 2].map(() => issue(A, 'LED-009', 3))); // 4 ширхэг
   assert.equal(r.filter((x) => x.status === 'fulfilled').length, 1);

@@ -63,6 +63,12 @@ export async function demoRpc(fn: string, a: any): Promise<unknown> {
       if (!me.can_issue) fail('Буцаах өдрийг зөвхөн нярав солино');
       for (const l of loans) if (a.p_loans.includes(l.id)) l.due_on = a.p_due;
       return a.p_loans.length;
+    case 'change_holder': {
+      if (!me.can_issue) fail('Хариуцагчийг зөвхөн нярав солино');
+      const to = members.find((m) => m.id === a.p_member) ?? fail('Хариуцах хүнээ сонгоно уу');
+      for (const l of loans) if (a.p_loans.includes(l.id)) Object.assign(l, { moved_from: l.member, member_id: to.id, member: to.name });
+      return a.p_loans.length;
+    }
     case 'give_back': {
       if (!me.can_issue) fail('Буцаалтыг зөвхөн нярав бүртгэнэ');
       const l = loans.find((x) => x.id === a.p_loan && !x.returned_at) ?? fail('Аль хэдийн буцаасан байна');
